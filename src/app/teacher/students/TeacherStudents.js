@@ -64,7 +64,7 @@ export default function TeacherStudents() {
             <div className="students-header tw-flex-wrap">
               <div>
                 <h2 id="roster-title" className="students-title">
-                  Student roster
+                  Student Roster
                 </h2>
                 <p className="students-subtitle">
                   Accounts and enrollment are managed by your administrator.

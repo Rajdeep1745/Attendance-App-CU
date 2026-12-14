@@ -106,7 +106,7 @@ const StudentSidebar = ({ isOpen }) => {
    * restore it.
    */
   useEffect(() => {
-    if (loading || !userId) return;
+    if (loading || !userId || location.pathname.endsWith("/history")) return;
 
     if (subjects.length === 0) {
       if (subjectId) {
@@ -134,7 +134,15 @@ const StudentSidebar = ({ isOpen }) => {
         replace: true,
       });
     }
-  }, [loading, subjects, subjectId, userId, currentPage, navigate]);
+  }, [
+    loading,
+    subjects,
+    subjectId,
+    userId,
+    currentPage,
+    navigate,
+    location.pathname,
+  ]);
 
   /*
    * -------------------------------------------------------
@@ -152,6 +160,12 @@ const StudentSidebar = ({ isOpen }) => {
       className={`sidebar student-sidebar ${isOpen ? "open" : "closed [&.sidebar.closed]:tw-shadow-none"}`}
     >
       <div className="sidebar-content">
+        <button
+          className="tw-mb-5 tw-min-h-11 tw-w-full tw-rounded-lg tw-border-0 tw-bg-violet-100 tw-p-3 tw-text-left tw-font-semibold tw-text-violet-800"
+          onClick={() => navigate(`/${userId}/history`)}
+        >
+          Semester history
+        </button>
         <h6 className="fw-bold mb-1">My Subjects</h6>
 
         <p className="sidebar-subtitle mb-0">Select a subject to continue</p>

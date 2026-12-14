@@ -7,7 +7,7 @@
 
   padding: 24px;
 
-  background: #f5f7fb;
+  background: #f5f5f5;
 }
 
 .admin-login-card {
@@ -16,13 +16,13 @@
 
   background: #ffffff;
 
-  border: 1px solid #e7eaf0;
+  border: 1px solid #e5e5e5;
 
   border-radius: 20px;
 
   padding: 40px;
 
-  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.08);
 }
 
 .admin-login-header {
@@ -43,7 +43,7 @@
 
   border-radius: 14px;
 
-  background: #111827;
+  background: #171717;
 
   color: #ffffff;
 
@@ -58,13 +58,13 @@
 
   font-weight: 700;
 
-  color: #111827;
+  color: #171717;
 }
 
 .admin-login-header p {
   margin: 8px 0 0;
 
-  color: #6b7280;
+  color: #737373;
 
   font-size: 14px;
 }
@@ -90,7 +90,7 @@
 
   font-weight: 600;
 
-  color: #374151;
+  color: #404040;
 }
 
 .admin-field input {
@@ -100,7 +100,7 @@
 
   padding: 13px 14px;
 
-  border: 1px solid #dfe3ea;
+  border: 1px solid #e5e5e5;
 
   border-radius: 10px;
 
@@ -114,9 +114,9 @@
 }
 
 .admin-field input:focus {
-  border-color: #111827;
+  border-color: #171717;
 
-  box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.08);
+  box-shadow: 0 0 0 3px rgba(23, 23, 23, 0.08);
 }
 
 .admin-login-button {
@@ -128,7 +128,7 @@
 
   padding: 13px;
 
-  background: #111827;
+  background: #171717;
 
   color: #ffffff;
 
@@ -160,11 +160,11 @@
 
   padding-top: 20px;
 
-  border-top: 1px solid #edf0f4;
+  border-top: 1px solid #f5f5f5;
 
   text-align: center;
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 12px;
 }
@@ -176,7 +176,7 @@
 .admin-layout {
   min-height: 100vh;
 
-  background: #f5f7fb;
+  background: #f5f5f5;
 }
 
 .admin-sidebar {
@@ -191,7 +191,7 @@
   display: flex;
   flex-direction: column;
 
-  background: #111827;
+  background: #171717;
 
   color: #ffffff;
 
@@ -234,7 +234,7 @@
 
   background: #ffffff;
 
-  color: #111827;
+  color: #171717;
 
   font-weight: 800;
 }
@@ -249,7 +249,7 @@
 
   font-size: 11px;
 
-  color: #9ca3af;
+  color: #737373;
 }
 
 .admin-navigation {
@@ -273,7 +273,7 @@
 
   border-radius: 10px;
 
-  color: #9ca3af;
+  color: #737373;
 
   text-decoration: none;
 
@@ -342,7 +342,7 @@
 
   background: #ffffff;
 
-  color: #111827;
+  color: #171717;
 
   font-size: 13px;
 
@@ -375,7 +375,7 @@
 
   font-size: 10px;
 
-  color: #9ca3af;
+  color: #737373;
 }
 
 .admin-logout-button {
@@ -396,7 +396,7 @@
 
   background: transparent;
 
-  color: #9ca3af;
+  color: #737373;
 
   cursor: pointer;
 
@@ -441,7 +441,7 @@
 
   background: #ffffff;
 
-  border-bottom: 1px solid #e7eaf0;
+  border-bottom: 1px solid #e5e5e5;
 }
 
 .admin-sidebar-toggle {
@@ -456,9 +456,9 @@
 
   border-radius: 9px;
 
-  background: #f3f4f6;
+  background: #f5f5f5;
 
-  color: #374151;
+  color: #404040;
 
   cursor: pointer;
 
@@ -470,7 +470,7 @@
 
   font-weight: 650;
 
-  color: #111827;
+  color: #171717;
 }
 
 .admin-content {
@@ -516,7 +516,7 @@
 .admin-page-heading h1 {
   margin: 0;
 
-  color: #111827;
+  color: #171717;
 
   font-size: 28px;
 
@@ -526,7 +526,7 @@
 .admin-page-heading p {
   margin: 7px 0 0;
 
-  color: #6b7280;
+  color: #737373;
 
   font-size: 14px;
 }
@@ -544,15 +544,15 @@
 
   background: #ffffff;
 
-  border: 1px solid #e7eaf0;
+  border: 1px solid #e5e5e5;
 
   border-radius: 16px;
 
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
 }
 
 .admin-stat-label {
-  color: #6b7280;
+  color: #737373;
 
   font-size: 13px;
 
@@ -562,7 +562,7 @@
 .admin-stat-value {
   margin-top: 12px;
 
-  color: #111827;
+  color: #171717;
 
   font-size: 34px;
 
@@ -574,7 +574,7 @@
 .admin-stat-description {
   margin-top: 10px;
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 12px;
 }
@@ -596,9 +596,9 @@
 
   background: #ffffff;
 
-  border: 1px solid #e7eaf0;
+  border: 1px solid #e5e5e5;
 
-  color: #6b7280;
+  color: #737373;
 
   font-size: 12px;
 
@@ -622,7 +622,7 @@
 
   background: #ffffff;
 
-  border: 1px solid #e7eaf0;
+  border: 1px solid #e5e5e5;
 
   border-radius: 14px;
 }
@@ -642,21 +642,21 @@
 
   padding: 11px 14px 11px 38px;
 
-  border: 1px solid #e1e5eb;
+  border: 1px solid #e5e5e5;
 
   border-radius: 9px;
 
   outline: none;
 
-  color: #111827;
+  color: #171717;
 
   font-size: 13px;
 }
 
 .admin-search-wrapper input:focus {
-  border-color: #111827;
+  border-color: #171717;
 
-  box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.06);
+  box-shadow: 0 0 0 3px rgba(23, 23, 23, 0.06);
 }
 
 .admin-search-icon {
@@ -668,7 +668,7 @@
 
   transform: translateY(-50%);
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 17px;
 }
@@ -678,13 +678,13 @@
 
   padding: 11px 12px;
 
-  border: 1px solid #e1e5eb;
+  border: 1px solid #e5e5e5;
 
   border-radius: 9px;
 
   background: #ffffff;
 
-  color: #374151;
+  color: #404040;
 
   font-size: 13px;
 
@@ -698,9 +698,9 @@
 
   border-radius: 8px;
 
-  background: #f3f4f6;
+  background: #f5f5f5;
 
-  color: #4b5563;
+  color: #525252;
 
   cursor: pointer;
 
@@ -718,11 +718,11 @@
 
   background: #ffffff;
 
-  border: 1px solid #e7eaf0;
+  border: 1px solid #e5e5e5;
 
   border-radius: 16px;
 
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.03);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.03);
 }
 
 .admin-table-wrapper {
@@ -742,11 +742,11 @@
 .admin-table th {
   padding: 14px 18px;
 
-  background: #fafbfc;
+  background: #fafafa;
 
-  border-bottom: 1px solid #e7eaf0;
+  border-bottom: 1px solid #e5e5e5;
 
-  color: #6b7280;
+  color: #737373;
 
   font-size: 11px;
 
@@ -764,9 +764,9 @@
 .admin-table td {
   padding: 15px 18px;
 
-  border-bottom: 1px solid #f0f1f4;
+  border-bottom: 1px solid #f5f5f5;
 
-  color: #374151;
+  color: #404040;
 
   font-size: 13px;
 
@@ -778,7 +778,7 @@
 }
 
 .admin-table tbody tr:hover {
-  background: #fafbfc;
+  background: #fafafa;
 }
 
 /* =========================================================
@@ -809,9 +809,9 @@
 
   border-radius: 10px;
 
-  background: #eef0f3;
+  background: #f5f5f5;
 
-  color: #4b5563;
+  color: #525252;
 
   font-size: 14px;
 
@@ -833,7 +833,7 @@
 }
 
 .admin-student-details strong {
-  color: #111827;
+  color: #171717;
 
   font-size: 13px;
 
@@ -843,7 +843,7 @@
 .admin-student-details span {
   margin-top: 3px;
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 11px;
 }
@@ -853,7 +853,7 @@
 ========================================================= */
 
 .admin-roll {
-  color: #374151;
+  color: #404040;
 
   font-weight: 600;
 }
@@ -865,9 +865,9 @@
 
   border-radius: 7px;
 
-  background: #f3f4f6;
+  background: #f5f5f5;
 
-  color: #374151;
+  color: #404040;
 
   font-size: 11px;
 
@@ -883,7 +883,7 @@
 
   background: #f5f5f5;
 
-  color: #6b7280;
+  color: #737373;
 
   font-size: 11px;
 
@@ -905,19 +905,19 @@
 }
 
 .admin-status-success {
-  background: #ecfdf3;
+  background: #f0fdf4;
 
-  color: #15803d;
+  color: #166534;
 }
 
 .admin-status-muted {
-  background: #f3f4f6;
+  background: #f5f5f5;
 
-  color: #9ca3af;
+  color: #737373;
 }
 
 .admin-attendance-value {
-  color: #374151;
+  color: #404040;
 
   font-weight: 650;
 }
@@ -929,13 +929,13 @@
 .admin-edit-button {
   padding: 7px 12px;
 
-  border: 1px solid #e1e5eb;
+  border: 1px solid #e5e5e5;
 
   border-radius: 8px;
 
   background: #ffffff;
 
-  color: #374151;
+  color: #404040;
 
   cursor: pointer;
 
@@ -945,9 +945,9 @@
 }
 
 .admin-edit-button:hover {
-  background: #f8f9fb;
+  background: #fafafa;
 
-  border-color: #d1d5db;
+  border-color: #d4d4d4;
 }
 
 /* =========================================================
@@ -965,13 +965,13 @@
 
   gap: 7px;
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 13px;
 }
 
 .admin-table-state strong {
-  color: #4b5563;
+  color: #525252;
 
   font-size: 14px;
 }
@@ -988,9 +988,9 @@
 
   border-radius: 12px;
 
-  background: #f3f4f6;
+  background: #f5f5f5;
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 18px;
 }
@@ -1027,7 +1027,7 @@
 
   padding: 20px;
 
-  background: rgba(15, 23, 42, 0.42);
+  background: rgba(0, 0, 0, 0.42);
 
   backdrop-filter: blur(4px);
 }
@@ -1041,7 +1041,7 @@
 
   border-radius: 18px;
 
-  box-shadow: 0 25px 80px rgba(15, 23, 42, 0.18);
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.18);
 
   overflow: hidden;
 }
@@ -1054,13 +1054,13 @@
 
   padding: 24px 24px 20px;
 
-  border-bottom: 1px solid #eef0f3;
+  border-bottom: 1px solid #f5f5f5;
 }
 
 .admin-modal-header h2 {
   margin: 0;
 
-  color: #111827;
+  color: #171717;
 
   font-size: 18px;
 }
@@ -1068,7 +1068,7 @@
 .admin-modal-header p {
   margin: 5px 0 0;
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 12px;
 }
@@ -1081,9 +1081,9 @@
 
   border-radius: 8px;
 
-  background: #f3f4f6;
+  background: #f5f5f5;
 
-  color: #6b7280;
+  color: #737373;
 
   cursor: pointer;
 
@@ -1103,7 +1103,7 @@
 
   border-radius: 10px;
 
-  background: #f8f9fb;
+  background: #fafafa;
 }
 
 .admin-student-avatar-large {
@@ -1117,7 +1117,7 @@
 }
 
 .admin-modal-student strong {
-  color: #111827;
+  color: #171717;
 
   font-size: 13px;
 }
@@ -1125,7 +1125,7 @@
 .admin-modal-student span {
   margin-top: 3px;
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 11px;
 }
@@ -1149,7 +1149,7 @@
 }
 
 .admin-form-field label {
-  color: #4b5563;
+  color: #525252;
 
   font-size: 11px;
 
@@ -1164,13 +1164,13 @@
 
   padding: 11px 12px;
 
-  border: 1px solid #dfe3e8;
+  border: 1px solid #e5e5e5;
 
   border-radius: 8px;
 
   background: #ffffff;
 
-  color: #374151;
+  color: #404040;
 
   outline: none;
 
@@ -1179,9 +1179,9 @@
 
 .admin-form-field input:focus,
 .admin-form-field select:focus {
-  border-color: #111827;
+  border-color: #171717;
 
-  box-shadow: 0 0 0 3px rgba(17, 24, 39, 0.06);
+  box-shadow: 0 0 0 3px rgba(23, 23, 23, 0.06);
 }
 
 .admin-modal-footer {
@@ -1193,9 +1193,9 @@
 
   padding: 16px 24px;
 
-  border-top: 1px solid #eef0f3;
+  border-top: 1px solid #f5f5f5;
 
-  background: #fafbfc;
+  background: #fafafa;
 }
 
 .admin-secondary-button,
@@ -1212,17 +1212,17 @@
 }
 
 .admin-secondary-button {
-  border: 1px solid #dfe3e8;
+  border: 1px solid #e5e5e5;
 
   background: #ffffff;
 
-  color: #4b5563;
+  color: #525252;
 }
 
 .admin-primary-button {
   border: none;
 
-  background: #111827;
+  background: #171717;
 
   color: #ffffff;
 }
@@ -1299,9 +1299,9 @@
   gap: 16px;
   padding: 14px 16px;
   background: #ffffff;
-  border: 1px solid #e7eaf0;
+  border: 1px solid #e5e5e5;
   border-radius: 15px;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.025);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.025);
 }
 .admin-subject-main {
   display: flex;
@@ -1325,9 +1325,9 @@
 
   border-radius: 11px;
 
-  background: #f3f4f6;
+  background: #f5f5f5;
 
-  color: #374151;
+  color: #404040;
 
   font-size: 18px;
 }
@@ -1351,7 +1351,7 @@
 
   overflow: hidden;
 
-  color: #111827;
+  color: #171717;
 
   font-size: 14px;
 
@@ -1371,7 +1371,7 @@
 
   background: #f5f5f5;
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 9px;
 
@@ -1387,19 +1387,19 @@
 
   margin-top: 6px;
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 11px;
 }
 
 .admin-meta-dot {
-  color: #d1d5db;
+  color: #d4d4d4;
 }
 
 .admin-subject-section-label {
   margin-bottom: 7px;
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 9px;
 
@@ -1428,9 +1428,9 @@
 
   border-radius: 9px;
 
-  background: #f3f4f6;
+  background: #f5f5f5;
 
-  color: #4b5563;
+  color: #525252;
 
   font-size: 11px;
 
@@ -1447,7 +1447,7 @@
 .admin-teacher-info strong {
   overflow: hidden;
 
-  color: #374151;
+  color: #404040;
 
   font-size: 12px;
 
@@ -1461,7 +1461,7 @@
 
   overflow: hidden;
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 9px;
 
@@ -1471,7 +1471,7 @@
 }
 
 .admin-unassigned {
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 12px;
 
@@ -1487,13 +1487,13 @@
 }
 
 .admin-student-count strong {
-  color: #111827;
+  color: #171717;
 
   font-size: 18px;
 }
 
 .admin-student-count span {
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 10px;
 }
@@ -1529,7 +1529,7 @@
 }
 
 .admin-teacher-selector label {
-  color: #4b5563;
+  color: #525252;
 
   font-size: 11px;
 
@@ -1543,13 +1543,13 @@
 
   padding: 11px 12px;
 
-  border: 1px solid #dfe3e8;
+  border: 1px solid #e5e5e5;
 
   border-radius: 8px;
 
   background: #ffffff;
 
-  color: #374151;
+  color: #404040;
 
   outline: none;
 
@@ -1608,17 +1608,17 @@
 
   padding: 12px 24px;
 
-  border-bottom: 1px solid #eef0f3;
+  border-bottom: 1px solid #f5f5f5;
 
-  background: #fafbfc;
+  background: #fafafa;
 
-  color: #9ca3af;
+  color: #737373;
 
   font-size: 11px;
 }
 
 .admin-student-modal-info strong {
-  color: #374151;
+  color: #404040;
 
   font-size: 13px;
 }
@@ -1641,7 +1641,7 @@
 
   padding: 11px 0;
 
-  border-bottom: 1px solid #f0f1f4;
+  border-bottom: 1px solid #f5f5f5;
 }
 
 .admin-enrollment-row:last-child {
@@ -1649,7 +1649,7 @@
 }
 
 .admin-enrollment-active {
-  background: #fafcfb;
+  background: #fafafa;
 }
 
 .admin-enroll-button,
@@ -1668,23 +1668,23 @@
 }
 
 .admin-enroll-button {
-  border: 1px solid #dfe3e8;
+  border: 1px solid #e5e5e5;
 
   background: #ffffff;
 
-  color: #374151;
+  color: #404040;
 }
 
 .admin-enroll-button:hover {
-  background: #f8f9fb;
+  background: #fafafa;
 }
 
 .admin-enrolled-button {
-  border: 1px solid #bbf7d0;
+  border: 1px solid #d4d4d4;
 
-  background: #f0fdf4;
+  background: #f5f5f5;
 
-  color: #15803d;
+  color: #404040;
 }
 
 /* =========================================================
@@ -1693,7 +1693,10 @@
 
 @media (max-width: 1250px) {
   .admin-subject-card {
-    grid-template-columns: minmax(200px, 1.4fr) minmax(150px, 1fr) minmax(80px, 0.5fr);
+    grid-template-columns: minmax(200px, 1.4fr) minmax(150px, 1fr) minmax(
+        80px,
+        0.5fr
+      );
     gap: 14px;
   }
 
@@ -1741,7 +1744,7 @@
   margin-bottom: 18px;
   padding: 18px;
   background: #ffffff;
-  border: 1px solid #e7eaf0;
+  border: 1px solid #e5e5e5;
   border-radius: 14px;
 }
 
@@ -1753,12 +1756,12 @@
 }
 
 .admin-spreadsheet-copy strong {
-  color: #111827;
+  color: #171717;
   font-size: 14px;
 }
 
 .admin-spreadsheet-copy span {
-  color: #6b7280;
+  color: #737373;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -1791,24 +1794,24 @@
 }
 
 .admin-secondary-button {
-  border: 1px solid #e1e5eb;
+  border: 1px solid #e5e5e5;
   background: #ffffff;
-  color: #374151;
+  color: #404040;
 }
 
 .admin-secondary-button:hover {
-  background: #f8f9fb;
-  border-color: #cbd5e1;
+  background: #fafafa;
+  border-color: #d4d4d4;
 }
 
 .admin-primary-button {
-  border: 1px solid #111827;
-  background: #111827;
+  border: 1px solid #171717;
+  background: #171717;
   color: #ffffff;
 }
 
 .admin-primary-button:hover {
-  background: #1f2937;
+  background: #262626;
 }
 
 .admin-primary-button:disabled,
@@ -1887,8 +1890,8 @@
   padding: 12px 14px;
   border: 1px solid #fecaca;
   border-radius: 10px;
-  background: #fff7f7;
-  color: #991b1b;
+  background: #fef2f2;
+  color: #b91c1c;
   max-height: 130px;
   overflow: auto;
   font-size: 13px;
@@ -1902,7 +1905,7 @@
   overflow: auto;
   min-height: 120px;
   max-height: min(52vh, 560px);
-  border: 1px solid var(--border-color, #e5e7eb);
+  border: 1px solid var(--border-color, #e5e5e5);
   border-radius: 10px;
 }
 
@@ -1921,17 +1924,17 @@
   min-width: 120px;
   max-width: 220px;
   padding: 8px 9px;
-  border: 1px solid #d1d5db;
+  border: 1px solid #d4d4d4;
   border-radius: 7px;
   background: #fff;
-  color: #111827;
+  color: #171717;
   font: inherit;
 }
 
 .admin-import-review-issue {
   min-width: 180px;
   max-width: 260px;
-  color: #b45309;
+  color: #b91c1c;
   white-space: normal;
   overflow-wrap: anywhere;
   font-size: 12px;
@@ -1957,7 +1960,7 @@
   min-width: 120px;
   box-sizing: border-box;
   padding: 8px 10px;
-  border: 1px solid #d1d5db;
+  border: 1px solid #d4d4d4;
   border-radius: 8px;
   font: inherit;
 }
@@ -1982,7 +1985,6 @@
   margin: 0 4px;
 }
 
-
 /* Polished edit-teacher modal */
 .admin-edit-teacher-modal {
   width: min(560px, calc(100vw - 32px));
@@ -2001,7 +2003,7 @@
   min-width: 0;
   flex-direction: column;
   gap: 8px;
-  color: #4b5563;
+  color: #525252;
   font-size: 12px;
   font-weight: 650;
 }
@@ -2011,20 +2013,22 @@
   min-width: 0;
   box-sizing: border-box;
   padding: 11px 12px;
-  border: 1px solid #dfe3e8;
+  border: 1px solid #e5e5e5;
   border-radius: 9px;
   background: #fff;
-  color: #111827;
+  color: #171717;
   font: inherit;
   font-size: 13px;
   font-weight: 400;
   outline: none;
-  transition: border-color .15s ease, box-shadow .15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .admin-edit-teacher-modal .admin-modal-body input:focus {
-  border-color: #111827;
-  box-shadow: 0 0 0 3px rgba(17, 24, 39, .08);
+  border-color: #171717;
+  box-shadow: 0 0 0 3px rgba(23, 23, 23, 0.08);
 }
 
 .admin-edit-teacher-modal .admin-modal-footer {
@@ -2045,7 +2049,6 @@
   }
 }
 
-
 /* Add-student modal polish: consistent controls and full-width helper note */
 .admin-add-student-modal {
   width: min(620px, calc(100vw - 32px));
@@ -2065,7 +2068,7 @@
   min-width: 0;
   flex-direction: column;
   gap: 7px;
-  color: #4b5563;
+  color: #525252;
   font-size: 12px;
   font-weight: 650;
 }
@@ -2078,27 +2081,29 @@
   min-height: 42px;
   box-sizing: border-box;
   padding: 10px 12px;
-  border: 1px solid #dfe3e8;
+  border: 1px solid #e5e5e5;
   border-radius: 9px;
   background-color: #fff;
-  color: #111827;
+  color: #171717;
   font-family: inherit;
   font-size: 13px;
   font-weight: 400;
   line-height: 1.4;
   outline: none;
-  transition: border-color .15s ease, box-shadow .15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .admin-add-student-modal .admin-modal-body input:focus,
 .admin-add-student-modal .admin-modal-body select:focus {
-  border-color: #111827;
-  box-shadow: 0 0 0 3px rgba(17, 24, 39, .08);
+  border-color: #171717;
+  box-shadow: 0 0 0 3px rgba(23, 23, 23, 0.08);
 }
 
 .admin-add-student-modal .admin-modal-body select:disabled {
-  background-color: #f3f4f6;
-  color: #9ca3af;
+  background-color: #f5f5f5;
+  color: #737373;
   cursor: not-allowed;
 }
 
@@ -2106,10 +2111,10 @@
   grid-column: 1 / -1;
   margin: 0;
   padding: 11px 13px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #e5e5e5;
   border-radius: 9px;
-  background: #f8fafc;
-  color: #64748b;
+  background: #fafafa;
+  color: #737373;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -2136,7 +2141,6 @@
   }
 }
 
-
 /* Subject editor modal: polished, consistent form layout */
 .admin-subject-editor-modal {
   width: min(620px, calc(100vw - 32px));
@@ -2161,7 +2165,7 @@
 }
 
 .admin-subject-field label {
-  color: #4b5563;
+  color: #525252;
   font-size: 12px;
   font-weight: 650;
 }
@@ -2174,27 +2178,29 @@
   min-height: 42px;
   box-sizing: border-box;
   padding: 10px 12px;
-  border: 1px solid #dfe3e8;
+  border: 1px solid #e5e5e5;
   border-radius: 9px;
   background: #fff;
-  color: #111827;
+  color: #171717;
   font: inherit;
   font-size: 13px;
   font-weight: 400;
   outline: none;
-  transition: border-color .15s ease, box-shadow .15s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .admin-subject-field input:focus,
 .admin-subject-field select:focus {
-  border-color: #111827;
-  box-shadow: 0 0 0 3px rgba(17, 24, 39, .08);
+  border-color: #171717;
+  box-shadow: 0 0 0 3px rgba(23, 23, 23, 0.08);
 }
 
 .admin-subject-field input:disabled,
 .admin-subject-field select:disabled {
-  background: #f3f4f6;
-  color: #9ca3af;
+  background: #f5f5f5;
+  color: #737373;
   cursor: not-allowed;
 }
 
@@ -2202,10 +2208,10 @@
   grid-column: 1 / -1;
   margin: 0;
   padding: 11px 13px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #e5e5e5;
   border-radius: 9px;
-  background: #f8fafc;
-  color: #64748b;
+  background: #fafafa;
+  color: #737373;
   font-size: 12px;
   line-height: 1.5;
 }

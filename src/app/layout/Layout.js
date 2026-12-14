@@ -1,3 +1,4 @@
+import SemesterHistory from "../student/SemesterHistory";
 import { readStoredJson } from "../../utils/session";
 import { useState, useEffect, useContext } from "react";
 import { Navigate, Outlet, useParams } from "react-router-dom";
@@ -16,7 +17,9 @@ const LAST_ACTIVE_SUBJECT_ID_KEY = "lastActiveSubjectId";
 const Layout = () => {
   const { userId, subjectId } = useParams();
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => !window.matchMedia("(max-width: 768px)").matches,
+  );
 
   /*
    * A subject exists in the URL, so initially assume that it
@@ -202,7 +205,9 @@ const Layout = () => {
           >
             {/* NO SUBJECT SELECTED */}
 
-            {!subjectId ? (
+            {!subjectId && role === "student" ? (
+              <SemesterHistory />
+            ) : !subjectId ? (
               <div className="empty-state">
                 <h2>
                   {role === "teacher" ? "Select a subject" : "Choose a subject"}

@@ -1,3 +1,8 @@
+import {
+  spreadsheetColumns,
+  downloadCsv,
+  parseCsv,
+} from "../../utils/studentSpreadsheet";
 import { downloadAccountCredentials } from "../../utils/accountCredentials";
 import { useContext, useEffect, useMemo, useState, useCallback } from "react";
 import AlertContext from "../../context/alert/AlertContext";
@@ -25,8 +30,7 @@ const AdminStudents = () => {
   const [newStudent, setNewStudent] = useState({
     name: "",
     email: "",
-    department: "",
-    institution: "",
+
     roll_no: "",
     program: "",
     semester: "",
@@ -218,6 +222,8 @@ const AdminStudents = () => {
                 program: data.student.program,
 
                 semester: data.student.semester,
+
+                batch_id: data.student.batch_id,
               }
             : student,
         ),
@@ -263,8 +269,7 @@ const AdminStudents = () => {
       setNewStudent({
         name: "",
         email: "",
-        department: "",
-        institution: "",
+
         roll_no: "",
         program: "",
         semester: "",
@@ -320,35 +325,6 @@ const AdminStudents = () => {
   // Keep this list aligned with public/student_import_template.csv.
   // Avatar is intentionally excluded: new students use the app's default
   // avatar, and imports must not overwrite an existing student's avatar.
-  const spreadsheetColumns = [
-    "name",
-    "email",
-    "department",
-    "institution",
-    "roll_no",
-    "program",
-    "semester",
-  ];
-
-  const csvCell = (value) => {
-    const text = value === null || value === undefined ? "" : String(value);
-    return `"${text.replace(/"/g, '""')}"`;
-  };
-
-  const downloadCsv = (filename, rows) => {
-    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
-    const blob = new Blob(["\uFEFF", csv], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-  };
 
   const downloadTemplate = () => {
     // Create React App serves files in /public from the site root.
@@ -373,66 +349,6 @@ const AdminStudents = () => {
       student.semester,
     ]);
     downloadCsv("students_export.csv", [spreadsheetColumns, ...rows]);
-  };
-
-  const parseCsv = (text) => {
-    const rows = [];
-    let row = [];
-    let cell = "";
-    let quoted = false;
-    const input = text.replace(/^\uFEFF/, "");
-
-    for (let i = 0; i < input.length; i += 1) {
-      const char = input[i];
-      if (quoted) {
-        if (char === '"' && input[i + 1] === '"') {
-          cell += '"';
-          i += 1;
-        } else if (char === '"') {
-          quoted = false;
-        } else {
-          cell += char;
-        }
-      } else if (char === '"') {
-        quoted = true;
-      } else if (char === ",") {
-        row.push(cell);
-        cell = "";
-      } else if (char === "\n") {
-        row.push(cell.replace(/\r$/, ""));
-        if (row.some((value) => value.trim() !== "")) rows.push(row);
-        row = [];
-        cell = "";
-      } else {
-        cell += char;
-      }
-    }
-
-    if (quoted) throw new Error("CSV has an unclosed quoted field.");
-    row.push(cell.replace(/\r$/, ""));
-    if (row.some((value) => value.trim() !== "")) rows.push(row);
-    if (rows.length < 2)
-      throw new Error(
-        "The CSV must include a header and at least one student.",
-      );
-
-    const headers = rows[0].map((header) => header.trim().toLowerCase());
-    const missing = spreadsheetColumns.filter(
-      (column) => !headers.includes(column),
-    );
-    if (missing.length) {
-      throw new Error(
-        `Missing required template columns: ${missing.join(", ")}`,
-      );
-    }
-
-    return rows.slice(1).map((values) => {
-      const result = {};
-      headers.forEach((header, index) => {
-        result[header] = (values[index] || "").trim();
-      });
-      return result;
-    });
   };
 
   const submitImportRows = useSingleFlight(
@@ -789,6 +705,11 @@ const AdminStudents = () => {
 
                         <div className="admin-student-details">
                           <strong>{student.name}</strong>
+                          {student.status === "passed" && (
+                            <span className="tw-ml-2 tw-rounded-full tw-bg-neutral-200 tw-px-2 tw-py-1 tw-text-xs tw-font-semibold tw-text-neutral-800">
+                              Passed
+                            </span>
+                          )}
 
                           <span>{student.email}</span>
                         </div>
@@ -1098,28 +1019,10 @@ const AdminStudents = () => {
                   ))}
                 </select>
               </label>
-              <label>
-                Department
-                <input
-                  value={newStudent.department}
-                  onChange={(e) =>
-                    setNewStudent((p) => ({ ...p, department: e.target.value }))
-                  }
-                />
-              </label>
-              <label>
-                Institution
-                <input
-                  required
-                  value={newStudent.institution}
-                  onChange={(e) =>
-                    setNewStudent((p) => ({
-                      ...p,
-                      institution: e.target.value,
-                    }))
-                  }
-                />
-              </label>
+              <p className="admin-form-help">
+                Department and institution are set automatically from the
+                institution configuration.
+              </p>
               <p className="admin-form-help">
                 New accounts use the default password 12345678; credentials are
                 downloaded after creation.

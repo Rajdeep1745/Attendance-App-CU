@@ -1,3 +1,4 @@
+const { studentDefaults } = require("../config/studentDefaults");
 const db = require("../config/db");
 const bcrypt = require("bcryptjs");
 const { isThreshold } = require("../utils/validation");
@@ -67,6 +68,7 @@ exports.getCurrentUser = async (req, res) => {
       const studentResult = await db.query(
         `SELECT
             student_id,
+            program, semester, status, batch_id,
             roll_no,
             face_registered,
             attendance_percentage
@@ -80,7 +82,8 @@ exports.getCurrentUser = async (req, res) => {
         `SELECT COALESCE(
           (SELECT SUM(su.threshold)::numeric / NULLIF(COUNT(*), 0)
            FROM student_attendances a JOIN subjects su ON su.subject_id = a.subject_id
-           WHERE a.student_id = $1),
+           WHERE a.student_id = $1 AND (a.program, a.semester) =
+             (SELECT program, semester FROM students WHERE student_id = $1)),
           (SELECT AVG(su.threshold) FROM enrollments e JOIN subjects su ON su.subject_id = e.subject_id
            WHERE e.student_id = $1), 0) AS value`,
         [userId],
@@ -89,6 +92,10 @@ exports.getCurrentUser = async (req, res) => {
       return res.json({
         ...user,
         student_id: student?.student_id,
+        program: student?.program,
+        semester: student?.semester,
+        status: student?.status,
+        batch_id: student?.batch_id,
         roll_no: student?.roll_no,
         face_registered: student?.face_registered,
         attendance_percentage: student?.attendance_percentage ?? 0,
@@ -114,14 +121,12 @@ exports.updateProfile = async (req, res) => {
   const userId = req.user.id;
   const role = req.user.role;
 
-  const {
-    name,
-    department,
-    institution,
-    avatar,
-    defaultMode,
-    defaultThreshold,
-  } = req.body;
+  const { name, avatar, defaultMode, defaultThreshold } = req.body;
+
+  const department =
+    role === "student" ? studentDefaults.department : req.body.department;
+  const institution =
+    role === "student" ? studentDefaults.institution : req.body.institution;
 
   if (
     [name, department, institution, avatar].some(

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import "./Auth.css";
+import ApkInstallPopover from "../../components/apkInstall/ApkInstallPopover";
 import LoginForm from "./LoginForm";
 import {
   BookOpen,
@@ -78,6 +79,7 @@ export default function LandingPage() {
           </p>
 
           <div className="hero-buttons">
+            <ApkInstallPopover label="Download APK" />
             <button
               className="primary-btn"
               onClick={() => setAuthMode("login")}

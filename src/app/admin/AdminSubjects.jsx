@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useState } from "react";
+import TeachingTeamModal from "./TeachingTeamModal";
 import AlertContext from "../../context/alert/AlertContext";
 import ConfirmModal from "../../components/confirm/ConfirmModal";
 import useSingleFlight from "../../hooks/useSingleFlight";
@@ -36,10 +37,6 @@ const AdminSubjects = () => {
       ?.semesters || [];
 
   const [studentsModal, setStudentsModal] = useState(null);
-
-  const [selectedTeacher, setSelectedTeacher] = useState("");
-
-  const [savingTeacher, setSavingTeacher] = useState(false);
 
   const adminToken = localStorage.getItem("adminToken");
 
@@ -147,130 +144,7 @@ const AdminSubjects = () => {
   // TEACHER MODAL
   // =======================================================
 
-  const openTeacherModal = (subject) => {
-    setTeacherModal(subject);
-
-    setSelectedTeacher(subject.teacher_id || "");
-  };
-
-  const closeTeacherModal = () => {
-    if (savingTeacher) {
-      return;
-    }
-
-    setTeacherModal(null);
-    setSelectedTeacher("");
-  };
-
-  // =======================================================
-  // ASSIGN TEACHER
-  // =======================================================
-
-  const saveTeacher = useSingleFlight(async () => {
-    if (!teacherModal || !selectedTeacher) {
-      return;
-    }
-
-    setSavingTeacher(true);
-
-    try {
-      const res = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}api/admin/subjects/${teacherModal.subject_id}/teacher`,
-        {
-          method: "PATCH",
-
-          headers: {
-            "Content-Type": "application/json",
-
-            Authorization: `Bearer ${adminToken}`,
-          },
-
-          body: JSON.stringify({
-            teacherId: selectedTeacher,
-          }),
-        },
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to assign teacher");
-      }
-
-      setSubjects((previous) =>
-        previous.map((subject) =>
-          subject.subject_id === teacherModal.subject_id
-            ? {
-                ...subject,
-
-                teacher_id: data.subject.teacher_id,
-
-                teacher_name: data.subject.teacher_name,
-
-                teacher_email: data.subject.teacher_email,
-              }
-            : subject,
-        ),
-      );
-
-      closeTeacherModal();
-    } catch (err) {
-      showAlert("Error", err.message, "danger");
-    } finally {
-      setSavingTeacher(false);
-    }
-  });
-
-  // =======================================================
-  // REMOVE TEACHER
-  // =======================================================
-
-  const removeTeacher = useSingleFlight(async () => {
-    if (!teacherModal) {
-      return;
-    }
-
-    setSavingTeacher(true);
-
-    try {
-      const res = await fetch(
-        `${process.env.REACT_APP_BACKEND_URL}api/admin/subjects/${teacherModal.subject_id}/teacher`,
-        {
-          method: "DELETE",
-
-          headers: {
-            Authorization: `Bearer ${adminToken}`,
-          },
-        },
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to remove teacher");
-      }
-
-      setSubjects((previous) =>
-        previous.map((subject) =>
-          subject.subject_id === teacherModal.subject_id
-            ? {
-                ...subject,
-
-                teacher_id: null,
-                teacher_name: null,
-                teacher_email: null,
-              }
-            : subject,
-        ),
-      );
-
-      closeTeacherModal();
-    } catch (err) {
-      showAlert("Error", err.message, "danger");
-    } finally {
-      setSavingTeacher(false);
-    }
-  });
+  const openTeacherModal = (subject) => setTeacherModal(subject);
 
   const openCreateSubject = () => {
     setEditingSubject(null);
@@ -462,7 +336,10 @@ const AdminSubjects = () => {
       ) : (
         <div className="admin-subject-list">
           {filteredSubjects.map((subject) => (
-            <div key={subject.subject_id} className="admin-subject-card">
+            <div
+              key={subject.subject_id}
+              className="admin-subject-card tw-grid-cols-1 sm:tw-grid-cols-2 lg:tw-grid-cols-[minmax(0,1.3fr)_minmax(180px,1fr)_auto] 2xl:tw-grid-cols-[minmax(0,1.3fr)_minmax(180px,1fr)_auto_minmax(0,2fr)]"
+            >
               {/* -----------------------------------------
                     SUBJECT INFORMATION
                 ----------------------------------------- */}
@@ -518,6 +395,11 @@ const AdminSubjects = () => {
                     <span>Unassigned</span>
                   </div>
                 )}
+                <div className="tw-mt-3 tw-text-xs tw-leading-5 tw-text-neutral-500">
+                  {subject.teaching_assistants?.length
+                    ? `${subject.teaching_assistants.length} teaching assistant${subject.teaching_assistants.length === 1 ? "" : "s"}: ${subject.teaching_assistants.map((teacher) => teacher.name).join(", ")}`
+                    : "No teaching assistants"}
+                </div>
               </div>
 
               {/* -----------------------------------------
@@ -538,7 +420,7 @@ const AdminSubjects = () => {
                     ACTIONS
                 ----------------------------------------- */}
 
-              <div className="admin-subject-actions">
+              <div className="admin-subject-actions tw-col-span-full 2xl:tw-col-span-1">
                 <button
                   className="admin-secondary-button"
                   onClick={() => openTeacherModal(subject)}
@@ -701,70 +583,23 @@ const AdminSubjects = () => {
       ================================================= */}
 
       {teacherModal && (
-        <div className="admin-modal-backdrop" onMouseDown={closeTeacherModal}>
-          <div className="admin-modal" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="admin-modal-header">
-              <div>
-                <h2>Assign Teacher</h2>
-
-                <p>{teacherModal.name}</p>
-              </div>
-
-              <button className="admin-modal-close" onClick={closeTeacherModal}>
-                ×
-              </button>
-            </div>
-
-            <div className="admin-teacher-selector">
-              <label>Teacher</label>
-
-              <select
-                value={selectedTeacher}
-                onChange={(e) => setSelectedTeacher(e.target.value)}
-              >
-                <option value="">Select a teacher</option>
-
-                {teachers.map((teacher) => (
-                  <option key={teacher.id} value={teacher.id}>
-                    {teacher.name}
-                    {" — "}
-                    {teacher.email}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="admin-modal-footer">
-              {teacherModal.teacher_id && (
-                <button
-                  className="admin-danger-button"
-                  onClick={removeTeacher}
-                  disabled={savingTeacher}
-                >
-                  Remove Teacher
-                </button>
-              )}
-
-              <div className="admin-modal-footer-right">
-                <button
-                  className="admin-secondary-button"
-                  onClick={closeTeacherModal}
-                  disabled={savingTeacher}
-                >
-                  Cancel
-                </button>
-
-                <button
-                  className="admin-primary-button"
-                  onClick={saveTeacher}
-                  disabled={savingTeacher || !selectedTeacher}
-                >
-                  {savingTeacher ? "Saving..." : "Save"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <TeachingTeamModal
+          key={teacherModal.subject_id}
+          subject={teacherModal}
+          teachers={teachers}
+          onClose={() => setTeacherModal(null)}
+          onSaved={(updated) => {
+            setSubjects((previous) =>
+              previous.map((subject) =>
+                subject.subject_id === updated.subject_id
+                  ? { ...subject, ...updated }
+                  : subject,
+              ),
+            );
+            setTeacherModal(null);
+            showAlert("Success", "Teaching team updated", "success");
+          }}
+        />
       )}
 
       {/* =================================================

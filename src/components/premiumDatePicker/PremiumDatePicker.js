@@ -1,11 +1,6 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { DayPicker } from "react-day-picker";
+import RecordedClassCalendar from "./RecordedClassCalendar";
 import "react-day-picker/dist/style.css";
 import "./PremiumDatePicker.css";
 
@@ -48,20 +43,21 @@ const PremiumDatePicker = ({
   value,
   onChange,
   maxDate,
+  recordedDates,
+  classDatesLoading,
+  classDatesError,
+  onRetryClassDates,
 }) => {
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
   const popoverRef = useRef(null);
 
   const selectedDate = parseLocalDate(value);
-  const maxSelectableDate =
-    parseLocalDate(maxDate) || new Date();
+  const maxSelectableDate = parseLocalDate(maxDate) || new Date();
 
   const [isOpen, setIsOpen] = useState(false);
 
-  const [month, setMonth] = useState(
-    selectedDate || maxSelectableDate
-  );
+  const [month, setMonth] = useState(selectedDate || maxSelectableDate);
 
   const [popoverPosition, setPopoverPosition] = useState({
     top: 0,
@@ -75,11 +71,7 @@ const PremiumDatePicker = ({
    * with the selected date / maximum date.
    */
   useEffect(() => {
-    setMonth(
-      parseLocalDate(value) ||
-        parseLocalDate(maxDate) ||
-        new Date()
-    );
+    setMonth(parseLocalDate(value) || parseLocalDate(maxDate) || new Date());
   }, [maxDate, value]);
 
   /*
@@ -107,10 +99,7 @@ const PremiumDatePicker = ({
     /*
      * Keep the popup width responsive.
      */
-    const popupWidth = Math.min(
-      360,
-      viewportWidth - horizontalPadding * 2
-    );
+    const popupWidth = Math.min(360, viewportWidth - horizontalPadding * 2);
 
     /*
      * Align the popup with the left side of the
@@ -122,20 +111,14 @@ const PremiumDatePicker = ({
      * Prevent the popup from going outside the
      * left side of the screen.
      */
-    left = Math.max(
-      horizontalPadding,
-      left
-    );
+    left = Math.max(horizontalPadding, left);
 
     /*
      * Prevent the popup from going outside the
      * right side of the screen.
      */
     if (left + popupWidth > viewportWidth - horizontalPadding) {
-      left =
-        viewportWidth -
-        popupWidth -
-        horizontalPadding;
+      left = viewportWidth - popupWidth - horizontalPadding;
     }
 
     /*
@@ -149,8 +132,7 @@ const PremiumDatePicker = ({
      *
      * ABOVE the date field.
      */
-    const topPosition =
-      rect.top - popupHeight - gap;
+    const topPosition = rect.top - popupHeight - gap;
 
     /*
      * Minimum safe distance from viewport top.
@@ -177,8 +159,13 @@ const PremiumDatePicker = ({
      *
      * This mainly matters on very small screens.
      */
-    const bottomPosition =
-      rect.bottom + gap;
+    const bottomPosition = Math.max(
+      minimumTop,
+      Math.min(
+        rect.bottom + gap,
+        window.innerHeight - popupHeight - horizontalPadding,
+      ),
+    );
 
     setPopoverPosition({
       top: bottomPosition,
@@ -201,10 +188,16 @@ const PremiumDatePicker = ({
       updatePopoverPosition();
     });
 
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(updatePopoverPosition)
+        : null;
+    if (popoverRef.current) observer?.observe(popoverRef.current);
     return () => {
       cancelAnimationFrame(frame);
+      observer?.disconnect();
     };
-  }, [isOpen, month]);
+  }, [isOpen, month, recordedDates, classDatesLoading, classDatesError]);
 
   /*
    * Reposition the calendar while scrolling or
@@ -219,32 +212,18 @@ const PremiumDatePicker = ({
       updatePopoverPosition();
     };
 
-    window.addEventListener(
-      "resize",
-      handleViewportChange
-    );
+    window.addEventListener("resize", handleViewportChange);
 
     /*
      * Capture scrolling from any scrollable parent,
      * not just window.
      */
-    window.addEventListener(
-      "scroll",
-      handleViewportChange,
-      true
-    );
+    window.addEventListener("scroll", handleViewportChange, true);
 
     return () => {
-      window.removeEventListener(
-        "resize",
-        handleViewportChange
-      );
+      window.removeEventListener("resize", handleViewportChange);
 
-      window.removeEventListener(
-        "scroll",
-        handleViewportChange,
-        true
-      );
+      window.removeEventListener("scroll", handleViewportChange, true);
     };
   }, [isOpen]);
 
@@ -261,16 +240,11 @@ const PremiumDatePicker = ({
     }
 
     const handlePointerDown = (event) => {
-      const clickedInsideRoot =
-        rootRef.current?.contains(event.target);
+      const clickedInsideRoot = rootRef.current?.contains(event.target);
 
-      const clickedInsidePopover =
-        popoverRef.current?.contains(event.target);
+      const clickedInsidePopover = popoverRef.current?.contains(event.target);
 
-      if (
-        !clickedInsideRoot &&
-        !clickedInsidePopover
-      ) {
+      if (!clickedInsideRoot && !clickedInsidePopover) {
         setIsOpen(false);
       }
     };
@@ -281,26 +255,14 @@ const PremiumDatePicker = ({
       }
     };
 
-    document.addEventListener(
-      "mousedown",
-      handlePointerDown
-    );
+    document.addEventListener("mousedown", handlePointerDown);
 
-    document.addEventListener(
-      "keydown",
-      handleEscape
-    );
+    document.addEventListener("keydown", handleEscape);
 
     return () => {
-      document.removeEventListener(
-        "mousedown",
-        handlePointerDown
-      );
+      document.removeEventListener("mousedown", handlePointerDown);
 
-      document.removeEventListener(
-        "keydown",
-        handleEscape
-      );
+      document.removeEventListener("keydown", handleEscape);
     };
   }, [isOpen]);
 
@@ -315,9 +277,7 @@ const PremiumDatePicker = ({
   };
 
   const handleTodayClick = () => {
-    onChange?.(
-      formatLocalDate(maxSelectableDate)
-    );
+    onChange?.(formatLocalDate(maxSelectableDate));
 
     setMonth(maxSelectableDate);
     setIsOpen(false);
@@ -331,10 +291,8 @@ const PremiumDatePicker = ({
     ? createPortal(
         <div
           ref={popoverRef}
-          className={`premium-date-picker-popover ${
-            popoverPosition.placement === "top"
-              ? "opens-above"
-              : "opens-below"
+          className={`premium-date-picker-popover tw-max-h-[calc(100dvh_-_24px)] tw-overflow-y-auto ${
+            popoverPosition.placement === "top" ? "opens-above" : "opens-below"
           }`}
           style={{
             top: `${popoverPosition.top}px`,
@@ -345,7 +303,11 @@ const PremiumDatePicker = ({
           aria-label="Date picker"
         >
           <div className="premium-date-picker-calendar">
-            <DayPicker
+            <RecordedClassCalendar
+              recordedDates={recordedDates}
+              classDatesLoading={classDatesLoading}
+              classDatesError={classDatesError}
+              onRetryClassDates={onRetryClassDates}
               mode="single"
               selected={selectedDate}
               month={month}
@@ -376,26 +338,19 @@ const PremiumDatePicker = ({
             </button>
           </div>
         </div>,
-        document.body
+        document.body,
       )
     : null;
 
   return (
     <>
-      <div
-        className="premium-date-picker"
-        ref={rootRef}
-      >
-        <label className="form-label small fw-semibold mb-1">
-          {label}
-        </label>
+      <div className="premium-date-picker" ref={rootRef}>
+        <label className="form-label small fw-semibold mb-1">{label}</label>
 
         <button
           ref={triggerRef}
           type="button"
-          className={`premium-date-picker-trigger ${
-            isOpen ? "open" : ""
-          }`}
+          className={`premium-date-picker-trigger ${isOpen ? "open" : ""}`}
           onClick={handleToggle}
           aria-expanded={isOpen}
           aria-haspopup="dialog"
@@ -404,10 +359,7 @@ const PremiumDatePicker = ({
             {formatDisplayDate(value)}
           </span>
 
-          <span
-            className="premium-date-picker-icon"
-            aria-hidden="true"
-          >
+          <span className="premium-date-picker-icon" aria-hidden="true">
             <i className="fa fa-calendar"></i>
           </span>
         </button>

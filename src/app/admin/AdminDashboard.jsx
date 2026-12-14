@@ -1,3 +1,4 @@
+import AdminBatches from "./AdminBatches";
 import { useCallback, useEffect, useState } from "react";
 
 const AdminDashboard = () => {
@@ -28,7 +29,10 @@ const AdminDashboard = () => {
 
       const data = await res.json();
 
-      return data[key]?.length || 0;
+      return key === "students"
+        ? (data.students || []).filter((student) => student.status === "active")
+            .length
+        : data[key]?.length || 0;
     },
     [adminToken],
   );
@@ -71,13 +75,15 @@ const AdminDashboard = () => {
 
       <div className="admin-stat-grid">
         <div className="admin-stat-card">
-          <div className="admin-stat-label">Students</div>
+          <div className="admin-stat-label">Active students</div>
 
           <div className="admin-stat-value">
             {loading ? "—" : stats.students}
           </div>
 
-          <div className="admin-stat-description">Registered students</div>
+          <div className="admin-stat-description">
+            Currently enrolled students
+          </div>
         </div>
 
         <div className="admin-stat-card">
@@ -100,6 +106,7 @@ const AdminDashboard = () => {
           <div className="admin-stat-description">Available subjects</div>
         </div>
       </div>
+      <AdminBatches dashboard />
     </div>
   );
 };

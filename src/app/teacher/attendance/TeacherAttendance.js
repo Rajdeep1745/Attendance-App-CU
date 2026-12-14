@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
-import { DayPicker } from "react-day-picker";
+import RecordedClassCalendar from "../../../components/premiumDatePicker/RecordedClassCalendar";
+import useRecordedClassDates from "../../../hooks/useRecordedClassDates";
 import "react-day-picker/dist/style.css";
 
 import useDelayedLoading from "../../../hooks/useDelayedLoading";
@@ -42,6 +43,7 @@ const formatLocalDate = (date) => {
 
 const Attendance = () => {
   const { subjectId } = useParams();
+  const classDates = useRecordedClassDates(subjectId);
 
   const today = new Date();
 
@@ -253,7 +255,11 @@ const Attendance = () => {
             <div className="card-body attendance-calendar-card-body">
               <div className="attendance-page-calendar-shell">
                 <div className="premium-date-picker-calendar attendance-page-calendar">
-                  <DayPicker
+                  <RecordedClassCalendar
+                    recordedDates={classDates.dates}
+                    classDatesLoading={classDates.loading}
+                    classDatesError={classDates.error}
+                    onRetryClassDates={classDates.refresh}
                     mode="single"
                     selected={selectedDate}
                     onSelect={(date) => date && setSelectedDate(date)}

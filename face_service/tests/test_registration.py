@@ -1,10 +1,17 @@
+from pathlib import Path
 import base64
 import json
 import requests
 
 
-IMAGE_PATH_1 = "./test_img/srkreg.jpg"
-IMAGE_PATH_2 = "./test_img/aryankhan.jpg"
+IMAGE_PATH_1 = (
+    Path(__file__).resolve().parents[1]
+    / "test_img/srkreg.jpg"
+)
+IMAGE_PATH_2 = (
+    Path(__file__).resolve().parents[1]
+    / "test_img/aryankhan.jpg"
+)
 
 
 SERVICE_URL = (

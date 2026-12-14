@@ -52,7 +52,6 @@ const Navbar = (props) => {
           <button
             className="sidebar-toggle"
             onClick={toggleSidebar}
-            disabled={!subjectId}
             aria-label="Toggle Sidebar"
           >
             {isSidebarOpen ? (

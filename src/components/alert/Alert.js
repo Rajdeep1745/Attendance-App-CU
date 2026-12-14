@@ -8,7 +8,10 @@ export default function Alert() {
   if (!alert) return null;
 
   return (
-    <div className={`toast-alert toast-${alert.type}`}>
+    <div
+      role={alert.type === "danger" ? "alert" : "status"}
+      className={`toast-alert toast-${alert.type}`}
+    >
       <strong>{alert.use} </strong> {alert.msg}
     </div>
   );

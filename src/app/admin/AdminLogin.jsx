@@ -48,10 +48,33 @@ const AdminLogin = () => {
         },
       );
 
-      const data = await res.json();
+      let data;
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error(
+          "The login service is unavailable. Check that the backend is running, then try again.",
+        );
+      }
+
+      if (!data || typeof data !== "object") {
+        throw new Error(
+          "The login service returned an invalid response. Please try again.",
+        );
+      }
 
       if (!res.ok) {
         throw new Error(data.error || "Admin login failed");
+      }
+
+      if (
+        typeof data.token !== "string" ||
+        !data.token ||
+        data.user?.role !== "admin"
+      ) {
+        throw new Error(
+          "The login service returned an invalid response. Please try again.",
+        );
       }
 
       // ---------------------------------------------------
@@ -85,11 +108,13 @@ const AdminLogin = () => {
 
         <form onSubmit={handleLogin} className="admin-login-form">
           <div className="admin-field">
-            <label>Email</label>
+            <label htmlFor="admin-email">Email</label>
 
             <input
               type="email"
+              id="admin-email"
               name="email"
+              autoComplete="username"
               placeholder="Admin email"
               value={form.email}
               onChange={handleChange}
@@ -98,11 +123,13 @@ const AdminLogin = () => {
           </div>
 
           <div className="admin-field">
-            <label>Password</label>
+            <label htmlFor="admin-password">Password</label>
 
             <input
               type="password"
+              id="admin-password"
               name="password"
+              autoComplete="current-password"
               placeholder="Admin password"
               value={form.password}
               onChange={handleChange}

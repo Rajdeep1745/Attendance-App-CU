@@ -24,7 +24,6 @@ const {
   createSubject,
   updateSubject,
   deleteSubject,
-  assignTeacherToSubject,
   removeTeacherFromSubject,
 
   getSubjectStudents,
@@ -146,7 +145,7 @@ router.patch(
   "/subjects/:subjectId/teacher",
   authMiddleware,
   roleMiddleware("admin"),
-  assignTeacherToSubject,
+  require("../controllers/progressionController").setTeachingTeam,
 );
 
 router.delete(
@@ -189,4 +188,78 @@ router.delete(
   removeStudentFromSubject,
 );
 
+const progression = require("../controllers/progressionController");
+router.get(
+  "/progression",
+  authMiddleware,
+  roleMiddleware("admin"),
+  progression.getState,
+);
+router.patch(
+  "/progression",
+  authMiddleware,
+  roleMiddleware("admin"),
+  progression.setParity,
+);
+router.post(
+  "/batches",
+  authMiddleware,
+  roleMiddleware("admin"),
+  progression.createBatch,
+);
+router.get(
+  "/batches/:batchId",
+  authMiddleware,
+  roleMiddleware("admin"),
+  progression.getBatch,
+);
+router.patch(
+  "/batches/:batchId",
+  authMiddleware,
+  roleMiddleware("admin"),
+  progression.editBatch,
+);
+router.post(
+  "/upgrade",
+  authMiddleware,
+  roleMiddleware("admin"),
+  progression.upgrade,
+);
+router.patch(
+  "/subjects/:subjectId/assistant",
+  authMiddleware,
+  roleMiddleware("admin"),
+  progression.setAssistant,
+);
+const programmes = require("../controllers/programmeController");
+router.get(
+  "/programmes",
+  authMiddleware,
+  roleMiddleware("admin"),
+  programmes.list,
+);
+router.post(
+  "/programmes",
+  authMiddleware,
+  roleMiddleware("admin"),
+  programmes.save,
+);
+router.patch(
+  "/programmes/:program",
+  authMiddleware,
+  roleMiddleware("admin"),
+  programmes.save,
+);
+router.delete(
+  "/batches/:batchId",
+  authMiddleware,
+  roleMiddleware("admin"),
+  progression.deleteBatch,
+);
+router.delete(
+  "/programmes/:program",
+  authMiddleware,
+  roleMiddleware("admin"),
+  programmes.remove,
+);
 module.exports = router;

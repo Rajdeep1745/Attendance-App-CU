@@ -74,7 +74,7 @@ npm run both
 
 This starts React at port 3000 and API at port 5000. Other devices can open the VM's LAN address or a private DNS name on port 3000 for testing. A network administrator can create a campus-only DNS record; a hosts-file entry on each device is a small-scale alternative. `/landing` offers login and `/admin/login` is the admin console. Separate processes: `npm start` and `npm run backend`. For regular campus access, serve the production build behind an HTTPS reverse proxy and forward `/api` to the backend.
 
-The signed-in navbar has an Android download icon beside the profile photo. Its panel stays visible on phones as a bottom sheet. The backend serves the highest-build APK named `Attendify-<version>+<build>.apk` from `public/apk/`; the legacy `Attendify.apk` is used when no versioned APK exists. The Flutter release script can copy a verified versioned APK here with `-CopyToWebsite`; it does not replace the legacy file. The backend checks the folder for each download, so a new APK does not require a website rebuild. If the backend runs separately from this repository, set `APK_DIRECTORY` to the deployed APK folder. Android updates require the same application ID and signing key, and devices may still warn about an APK installed outside an app store.
+The landing page has a Download APK button beside Login. The signed-in navbar also has an Android download icon beside the profile photo. Its panel stays visible on phones as a bottom sheet. The backend serves the highest-build APK named `Attendify-<version>+<build>.apk` from `public/apk/`; the legacy `Attendify.apk` is used when no versioned APK exists. The Flutter release script can copy a verified versioned APK here with `-CopyToWebsite`; it does not replace the legacy file. The backend checks the folder for each download, so a new APK does not require a website rebuild. If the backend runs separately from this repository, set `APK_DIRECTORY` to the deployed APK folder. Android updates require the same application ID and signing key, and devices may still warn about an APK installed outside an app store.
 
 Python is **not required for the active manual workflow**. Its launch commands remain `npm run face-service` (Windows) and `npm run with-face-service` (all three processes). Existing recognition upload/model contracts remain documented in the handover and have not been repaired or recalibrated.
 
@@ -96,6 +96,59 @@ npm run build
 npm test -- --watchAll=false --passWithNoTests
 ```
 
-No new test code was added, per instruction; the global policy requires asking before adding it. The web project currently has no app-owned tests and the backend has no test framework. Run existing build/lint/manual checks and report their actual outcomes. `/health` reports API process health, not a DB readiness query.
+Frontend tests live in `src/tests/`, backend integration tests in `attendance-app-cu backend/tests/`, and the face-service manual check in `face_service/tests/`. Flutter tests remain in `attendify_mobile/test/`. `/health` reports API process health, not DB readiness.
 
 No complete deployment pipeline/license file is present. Retained face-service implementation details and deferred risks are in the handover; Android identity/signing is documented in the mobile README.
+
+## Batches and semester progression
+
+Restart the backend before using updated clients. Versioned migrations run on startup. Migration `005_automatic_batches_and_teaching_teams.sql` infers existing students' cohort years once, assigns programme-specific batches and preserves old teaching assistant assignments. Migration `006_cohort_assignment_locking.sql` keeps cohort corrections compatible with concurrent upgrades.
+
+Batches use their programme and starting year as the permanent cohort identity. When a student is created without an explicit batch, the starting year is inferred from the selected academic year and current semester. Explicit batch uploads use the starting year chosen by the administrator. Semester upgrades preserve batch membership.
+
+- **Batches** provides programme/search filters, cohort summaries and a **View batch** dialog showing its students. **Add batch** imports its own CSV template (`name,email,roll_no`), a programme selected from **Programmes**, and a start year picked from the year calendar. The end year is calculated from the programme duration (two semesters per year, rounding up). A live preview shows the standard name, such as **B.Tech 2024-28**. Save Excel spreadsheets as CSV before uploading. The selected programme and current calendar year determine the odd semester: `(currentYear - startYear) * 2 + 1`. Batches outside the configured semester range are rejected. All rows succeed together or none are saved. Existing cohorts with matching years are reused. New account credentials are downloaded.
+- **Edit batch** corrects the starting year for the entire cohort; the end year and name are calculated automatically. Corrections preserve attendance and each student's upgrade marker.
+- Student templates and exports contain name, email, department, institution, roll number, programme and semester. Older files with extra columns remain accepted; retired columns are ignored.
+- Use **Change cycle** in Dashboard or Batches to select the academic year and incoming even/odd semesters. Teacher subjects follow this setting. **Upgrade students** or the per-batch upgrade action opens a review dialog before proceeding.
+- Upgrades atomically archive subject totals by semester, retain dated attendance for active students, reset current attendance and synchronize enrollment. Only when final-semester students become **Passed** are their dated records deleted, after preserving all semester totals for both clients. Migration `007_attendance_semester_snapshots.sql` stores each dated record's programme and semester so retained history does not inflate current attendance. Each student advances once per cycle even if their cohort is corrected afterward. Archive conflicts roll back the operation.
+
+Programme duration and valid next semesters come from `academic_programme_semesters`; configure consecutive semesters. On a subject, **Assign Teacher / Change Teacher** opens one teaching-team dialog containing the primary teacher and an add-assistant dropdown. Multiple teaching assistants can be selected, removed and saved atomically. The primary teacher cannot also be an assistant. Every assistant receives the same subject permissions as the primary teacher; removing them revokes that access.
+
+### Regression checks
+
+```powershell
+$env:CI='true'
+npm test -- --watchAll=false --runInBand
+npm run build
+# Use a disposable local PostgreSQL instance on a port other than 5432.
+$env:TEST_DATABASE_URL='postgres://postgres@127.0.0.1:55441/postgres'
+npm --prefix './attendance-app-cu backend' test
+```
+
+The integration suite creates and removes a uniquely named database on that explicit instance. It requires permission to create databases and temporary roles, and never uses the configured application database. Without `TEST_DATABASE_URL`, the integration suite is skipped.
+
+### Programme management
+
+**Programmes** in the admin sidebar lists the configured programmes and semester counts, with add and edit dialogs. Names and consecutive semester counts are shared by the website and mobile APIs. A rename updates linked students, subjects, batches, dated attendance and archived totals atomically. Reducing the semester count is blocked when students or subjects still use those semesters. Batch end years and names are recalculated when programme duration changes.
+
+Migration `008_standard_batch_names.sql` standardizes existing batch names and enforces the same naming convention for future writes. Batch uploads require a selected programme; programme and semester columns are not needed in the batch template.
+
+Migration `009_derived_batch_end_year.sql` applies programme duration to existing and future batch ending years. Eight semesters starting in 2026 produce **B.Tech 2026-30**. Both batch creation and editing ignore client-supplied ending years and calculate them from the configured semesters.
+
+Migration `010_remove_third_semester_year.sql` removes the temporary student year column and anchors automatic assignment directly to batch membership, preserving existing cohorts.
+
+### Attendance dates, deletion and shared student details
+
+The website manual attendance date picker already loads, creates and edits a past class date. The mobile manual attendance screen now also allows choosing a past date and loads that day's existing marks before saving. Both use the same backend upsert, preventing duplicate records for the same student, subject and date.
+
+Admin delete dialogs remove only empty batches and unused programmes. A programme linked to students, subjects, batches or archived attendance is blocked. Empty batches remain visible in the list. The batch overview counters are removed, while Dashboard counts active students only.
+
+Set `STUDENT_DEPARTMENT=Computer Science and Engineering` and `STUDENT_INSTITUTION=University of Calcutta` in the backend `.env`. These shared values apply to all students on server startup, imports and profile updates; per-student spreadsheet values do not override them. The student import template uses `name,email,roll_no,program,semester`, and the batch template uses only `name,email,roll_no`. The teacher template contains headers only.
+
+### Recorded class dates and teaching teams
+
+Teacher attendance calendars on web and app highlight dates with recorded attendance, including classes where everyone was absent. Web calendars underline those days and provide an accessible label; mobile calendars show a marker and matching legend. Unmarked dates remain available for entering attendance. Saving a class refreshes the recorded-date list. The graph API returns date-only strings to preserve the correct calendar day across time zones.
+
+Primary teachers and assigned teaching assistants share the same permissions for subject rosters, daily attendance, history graphs, reports, attendance edits and subject thresholds. Access still follows the selected semester cycle and assigned subjects for both roles. Removing an assistant revokes their access.
+
+APK building and publishing are managed by the project owner. Source updates and checks do not update the distributed APK.

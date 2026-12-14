@@ -4,7 +4,7 @@ import { Download, Smartphone, X } from "lucide-react";
 
 const apkApiUrl = `${(process.env.REACT_APP_BACKEND_URL || "/").replace(/\/?$/, "/")}api/app/apk`;
 
-export default function ApkInstallPopover({ onOpen }) {
+export default function ApkInstallPopover({ onOpen, label }) {
   const [open, setOpen] = useState(false);
   const [downloadStarted, setDownloadStarted] = useState(false);
   const [apk, setApk] = useState(null);
@@ -51,7 +51,10 @@ export default function ApkInstallPopover({ onOpen }) {
     setApkStatus("loading");
     setApk(null);
 
-    fetch(`${apkApiUrl}/latest`, { signal: controller.signal, cache: "no-store" })
+    fetch(`${apkApiUrl}/latest`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
       .then(async (response) => {
         if (response.status === 404) return null;
         if (!response.ok) throw new Error("Could not check the latest APK.");
@@ -93,7 +96,10 @@ export default function ApkInstallPopover({ onOpen }) {
   };
 
   return (
-    <div ref={rootRef} className="tw-relative tw-z-50 tw-flex-none">
+    <div
+      ref={rootRef}
+      className={`tw-relative tw-z-50 tw-flex-none ${label ? "max-[768px]:tw-w-full max-[768px]:tw-max-w-[340px]" : ""}`}
+    >
       <button
         ref={triggerRef}
         type="button"
@@ -109,9 +115,10 @@ export default function ApkInstallPopover({ onOpen }) {
           }
           setOpen(!open);
         }}
-        className="tw-flex tw-h-11 tw-w-11 tw-items-center tw-justify-center tw-rounded-full tw-border-2 tw-border-white tw-bg-violet-700 tw-text-white tw-shadow-lg tw-transition-colors hover:tw-bg-violet-800 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-violet-700"
+        className={`${label ? "primary-btn tw-bg-none" : "tw-flex tw-h-11 tw-w-11 tw-items-center tw-justify-center tw-rounded-full tw-border-2 tw-border-white tw-shadow-lg tw-transition-colors"} tw-bg-violet-700 tw-text-white hover:tw-bg-violet-800 focus-visible:tw-outline focus-visible:tw-outline-2 focus-visible:tw-outline-offset-2 focus-visible:tw-outline-violet-700`}
       >
         <Download size={20} aria-hidden="true" />
+        {label && <span>{label}</span>}
       </button>
 
       {open &&

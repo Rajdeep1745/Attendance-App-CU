@@ -1,4 +1,5 @@
 const db = require("../config/db");
+const { assistantDetailsSql } = require("../services/teachingTeamService");
 const jwt = require("jsonwebtoken");
 const { DEFAULT_ACCOUNT_PASSWORD } = require("../config/accounts");
 const {
@@ -118,6 +119,9 @@ exports.getStudents = async (req, res) => {
             u.avatar,
 
             s.roll_no,
+            s.batch_id,
+            s.status,
+
             s.program,
             s.semester,
             s.face_registered,
@@ -167,6 +171,9 @@ exports.getStudent = async (req, res) => {
             u.avatar,
 
             s.roll_no,
+            s.batch_id,
+            s.status,
+
             s.program,
             s.semester,
             s.face_registered,
@@ -283,6 +290,7 @@ exports.updateStudent = async (req, res) => {
           roll_no,
           program,
           semester,
+          batch_id, status,
           face_registered,
           attendance_percentage,
           created_at
@@ -500,6 +508,8 @@ exports.getSubjects = async (req, res) => {
           s.program,
           s.semester,
           s.teacher_id,
+          s.assistant_id,
+          ${assistantDetailsSql} AS teaching_assistants,
           u.name AS teacher_name,
           u.email AS teacher_email,
           s.threshold,
@@ -535,118 +545,6 @@ exports.getSubjects = async (req, res) => {
 // =========================================================
 // ASSIGN TEACHER TO SUBJECT
 // =========================================================
-
-exports.assignTeacherToSubject = async (req, res) => {
-  const { subjectId } = req.params;
-
-  const { teacherId } = req.body;
-
-  if (!teacherId) {
-    return res.status(400).json({
-      error: "teacherId is required",
-    });
-  }
-
-  // -------------------------------------------------------
-  // Make sure subject exists in the database
-  // -------------------------------------------------------
-
-  const subjectDetails = await getSubjectDetails(subjectId);
-
-  if (!subjectDetails) {
-    return res.status(404).json({
-      error: "Subject not found in database",
-    });
-  }
-
-  try {
-    // -----------------------------------------------------
-    // Verify teacher exists
-    // -----------------------------------------------------
-
-    const teacherResult = await db.query(
-      `
-          SELECT
-            t.teacher_id,
-            u.name,
-            u.email
-
-          FROM teachers t
-
-          INNER JOIN users u
-            ON u.id = t.teacher_id
-
-          WHERE t.teacher_id = $1
-        `,
-      [teacherId],
-    );
-
-    if (teacherResult.rows.length === 0) {
-      return res.status(404).json({
-        error: "Teacher not found",
-      });
-    }
-
-    const teacher = teacherResult.rows[0];
-
-    // -----------------------------------------------------
-    // Assign teacher
-    // -----------------------------------------------------
-
-    const result = await db.query(
-      `
-          UPDATE subjects
-
-          SET teacher_id = $1
-
-          WHERE subject_id = $2
-
-          RETURNING
-            subject_id,
-            teacher_id,
-            threshold,
-            total_students
-        `,
-      [teacherId, subjectId],
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        error: "Subject is not initialized in the database",
-      });
-    }
-
-    return res.json({
-      message: "Teacher assigned successfully",
-
-      subject: {
-        subject_id: subjectId,
-
-        name: subjectDetails.name,
-
-        program: subjectDetails.program,
-
-        semester: subjectDetails.semester,
-
-        teacher_id: teacher.teacher_id,
-
-        teacher_name: teacher.name,
-
-        teacher_email: teacher.email,
-
-        threshold: result.rows[0].threshold,
-
-        total_students: result.rows[0].total_students,
-      },
-    });
-  } catch (err) {
-    console.error("ADMIN ASSIGN TEACHER ERROR:", err);
-
-    return res.status(500).json({
-      error: "Failed to assign teacher",
-    });
-  }
-};
 
 // =========================================================
 // REMOVE TEACHER FROM SUBJECT
@@ -750,6 +648,9 @@ exports.getSubjectStudents = async (req, res) => {
           u.avatar,
 
           s.roll_no,
+          s.batch_id,
+          s.status,
+
           s.program,
           s.semester,
           s.face_registered,
@@ -830,6 +731,9 @@ exports.enrollStudent = async (req, res) => {
         SELECT
           s.student_id,
           s.roll_no,
+          s.batch_id,
+          s.status,
+
           s.program,
           s.semester,
           u.name,
@@ -852,6 +756,11 @@ exports.enrollStudent = async (req, res) => {
     }
 
     const student = studentResult.rows[0];
+    if (student.status === "passed") {
+      return res
+        .status(400)
+        .json({ error: "Passed students cannot be enrolled" });
+    }
 
     // -----------------------------------------------------
     // Student must belong to the subject's
@@ -1085,231 +994,49 @@ exports.deleteStudent = async (req, res) => {
 const bcrypt = require("bcryptjs");
 
 exports.importStudents = async (req, res) => {
+  const {
+    validateStudentRows,
+    importStudentRow,
+  } = require("../services/studentImportService");
   const rows = req.body?.students;
-
-  if (!Array.isArray(rows) || rows.length === 0) {
-    return res.status(400).json({
-      error: "Upload a CSV template containing at least one student row.",
+  try {
+    validateStudentRows(rows);
+  } catch (error) {
+    return res.status(error.statusCode || 400).json({
+      error: error.message,
+      ...(error.rowErrors ? { rowErrors: error.rowErrors } : {}),
     });
   }
-
-  if (rows.length > 2000) {
-    return res.status(400).json({
-      error: "A maximum of 2,000 students can be imported at once.",
-    });
-  }
-
-  const normalizeEmail = (value) =>
-    String(value || "")
-      .trim()
-      .toLowerCase();
-  const seenEmails = new Map();
-  const duplicateRows = [];
-
-  rows.forEach((row, index) => {
-    const email = normalizeEmail(row?.email);
-    if (!email) return;
-    if (seenEmails.has(email)) {
-      duplicateRows.push({
-        row: index + 2,
-        email,
-        error: `Email is repeated in this file (first appears on row ${seenEmails.get(email)}).`,
-      });
-    } else {
-      seenEmails.set(email, index + 2);
-    }
-  });
-
-  if (duplicateRows.length) {
-    return res.status(400).json({
-      error:
-        "The file contains duplicate email addresses. Correct these rows and import again.",
-      rowErrors: duplicateRows,
-    });
-  }
-
-  const results = {
-    created: 0,
-    updated: 0,
-    failed: 0,
-    rows: [],
-  };
-
-  for (let index = 0; index < rows.length; index += 1) {
-    const rowNumber = index + 2;
-    const row = rows[index] || {};
-    const name = String(row.name || "").trim();
-    const email = normalizeEmail(row.email);
-    const department = String(row.department || "").trim() || null;
-    const institution = String(row.institution || "").trim() || null;
-    const rollNo = String(row.roll_no || "").trim();
-    const program = String(row.program || "").trim();
-    const semester = Number(row.semester);
-    const avatar = String(row.avatar || "").trim() || null;
-
-    const fail = (message) => {
-      results.failed += 1;
-      results.rows.push({
-        row: rowNumber,
-        email: email || null,
-        status: "failed",
-        message,
-      });
-    };
-
-    if (
-      !name ||
-      !email ||
-      !institution ||
-      !rollNo ||
-      !program ||
-      !row.semester
-    ) {
-      fail(
-        "name, email, institution, roll_no, program, and semester are required.",
-      );
-      continue;
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      fail("Email address is not valid.");
-      continue;
-    }
-
-    if (
-      !Number.isInteger(semester) ||
-      !(await isValidProgrammeSemester(program, semester))
-    ) {
-      fail(
-        "Invalid program and semester combination. Use the exact program names and valid semesters configured in the database.",
-      );
-      continue;
-    }
-
+  const summary = { total: rows.length, created: 0, updated: 0, failed: 0 };
+  const results = [];
+  for (const [index, row] of rows.entries()) {
     const client = await db.pool.connect();
-
     try {
       await client.query("BEGIN");
-
-      const existing = await client.query(
-        `SELECT id, role FROM users WHERE LOWER(email) = $1 FOR UPDATE`,
-        [email],
-      );
-
-      if (existing.rows.length) {
-        const user = existing.rows[0];
-
-        if (user.role !== "student") {
-          await client.query("ROLLBACK");
-          fail(
-            "This email belongs to a non-student account; it was not changed.",
-          );
-          continue;
-        }
-
-        const profile = await client.query(
-          `SELECT student_id FROM students WHERE student_id = $1`,
-          [user.id],
-        );
-
-        if (!profile.rows.length) {
-          await client.query("ROLLBACK");
-          fail(
-            "The account is marked as a student but has no student profile.",
-          );
-          continue;
-        }
-
-        // Deliberately never update users.email or users.password.
-        await client.query(
-          `UPDATE users
-             SET name = $1,
-                 department = $2,
-                 institution = $3,
-                 avatar = COALESCE($4, avatar)
-           WHERE id = $5`,
-          [name, department, institution, avatar, user.id],
-        );
-
-        // Only the student's academic fields are updated. Face data,
-        // attendance, enrollments, account email and password are preserved.
-        await client.query(
-          `UPDATE students
-              SET roll_no = $1, program = $2, semester = $3
-            WHERE student_id = $4`,
-          [rollNo, program, semester, user.id],
-        );
-
-        await client.query("COMMIT");
-        results.updated += 1;
-        results.rows.push({
-          row: rowNumber,
-          email,
-          status: "updated",
-          message: "Existing student updated; email and password preserved.",
-        });
-      } else {
-        const temporaryPassword = DEFAULT_ACCOUNT_PASSWORD;
-        const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
-        const userResult = await client.query(
-          `INSERT INTO users (name, email, password, department, institution, role, avatar)
-           VALUES ($1, $2, $3, $4, $5, 'student', $6)
-           RETURNING id`,
-          [
-            name,
-            email,
-            hashedPassword,
-            department,
-            institution,
-            avatar || "https://i.pravatar.cc/150",
-          ],
-        );
-
-        const studentId = userResult.rows[0].id;
-
-        await client.query(
-          `INSERT INTO students (student_id, roll_no, program, semester)
-           VALUES ($1, $2, $3, $4)`,
-          [studentId, rollNo, program, semester],
-        );
-
-        await client.query("COMMIT");
-        results.created += 1;
-        results.rows.push({
-          row: rowNumber,
-          email,
-          status: "created",
-          message:
-            "Student created; initial password is included in the credentials download.",
-          temporaryPassword,
-        });
-      }
-    } catch (err) {
-      try {
-        await client.query("ROLLBACK");
-      } catch (_) {}
-      console.error(`ADMIN STUDENT IMPORT ROW ${rowNumber} ERROR:`, err);
-      fail(
-        err.code === "23505"
-          ? "A unique field conflicts with another record."
-          : "Database error while processing this row.",
-      );
+      const result = await importStudentRow(client, row);
+      await client.query("COMMIT");
+      summary[result.status]++;
+      results.push({ row: index + 2, ...result });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      summary.failed++;
+      results.push({
+        row: index + 2,
+        email: row?.email || null,
+        status: "failed",
+        message:
+          error.statusCode === 400
+            ? error.message
+            : error.code === "23505"
+              ? "A unique field conflicts with another record."
+              : "Database error while processing this row.",
+      });
     } finally {
       client.release();
     }
   }
-
   res.set("Cache-Control", "no-store");
-  return res.json({
-    message: "Student import processed.",
-    summary: {
-      total: rows.length,
-      created: results.created,
-      updated: results.updated,
-      failed: results.failed,
-    },
-    rows: results.rows,
-  });
+  res.json({ message: "Student import processed.", summary, rows: results });
 };
 
 // Export endpoint intentionally returns only safe student fields; password hashes

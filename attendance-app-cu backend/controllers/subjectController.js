@@ -29,7 +29,7 @@ const ensureTeacherSubjectAccess = async (subjectId, userId) => {
     `SELECT 1
      FROM subjects
      WHERE subject_id = $1
-       AND teacher_id = $2`,
+       AND can_teach(subject_id, $2)`,
     [subjectId, userId],
   );
 
@@ -59,7 +59,8 @@ const getStudentSubjectAttendance = async (studentId, subjectId) => {
         )::int AS attended_classes
      FROM student_attendances
      WHERE student_id = $1
-       AND subject_id = $2`,
+       AND subject_id = $2
+       AND (program, semester) = (SELECT program, semester FROM students WHERE student_id = $1)`,
     [studentId, subjectId],
   );
 
@@ -106,7 +107,7 @@ exports.getTeacherSubjects = async (req, res) => {
     const result = await db.query(
       `SELECT *
       FROM subjects
-      WHERE teacher_id = $1
+      WHERE can_teach(subject_id, $1)
       ORDER BY name, subject_id`,
       [teacher_id],
     );
@@ -170,7 +171,7 @@ exports.updateThreshold = async (req, res) => {
       `UPDATE subjects
        SET threshold = $1
        WHERE subject_id = $2
-       AND teacher_id = $3
+       AND can_teach(subject_id, $3)
        RETURNING *`,
       [threshold, subjectId, teacherId],
     );
@@ -422,10 +423,11 @@ exports.getStudentSubjectReports = async (req, res) => {
 
           FROM subject_attendances sa
 
-          LEFT JOIN student_attendances sta
+          JOIN student_attendances sta
             ON sta.student_id = $2
            AND sta.subject_id = sa.subject_id
            AND sta.date = sa.date
+           AND (sta.program, sta.semester) = (SELECT program, semester FROM students WHERE student_id = $2)
 
           WHERE sa.subject_id = $1
 

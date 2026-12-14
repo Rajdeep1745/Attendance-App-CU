@@ -29,7 +29,7 @@ const ensureTeacherSubjectAccess = async (subjectId, userId) => {
     `SELECT 1
      FROM subjects
      WHERE subject_id = $1
-       AND teacher_id = $2`,
+       AND can_teach(subject_id, $2)`,
     [subjectId, userId],
   );
 
@@ -127,6 +127,7 @@ exports.getStudentsBySubject = async (req, res) => {
       LEFT JOIN student_attendances sa
         ON sa.student_id = s.student_id
         AND sa.subject_id = e.subject_id
+        AND sa.program = s.program AND sa.semester = s.semester
 
       WHERE e.subject_id = $1
 

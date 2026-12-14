@@ -14,6 +14,8 @@ import AdminLayout from "./app/admin/AdminLayout";
 import AdminDashboard from "./app/admin/AdminDashboard";
 import AdminStudents from "./app/admin/AdminStudents";
 import AdminSubjects from "./app/admin/AdminSubjects";
+import AdminProgrammes from "./app/admin/AdminProgrammes";
+import AdminBatches from "./app/admin/AdminBatches";
 import AdminTeachers from "./app/admin/AdminTeachers";
 
 import TeacherDashboard from "./app/teacher/dashboard/TeacherDashboard";
@@ -51,6 +53,8 @@ function App() {
           <Route path="students" element={<AdminStudents />} />
           <Route path="subjects" element={<AdminSubjects />} />
           <Route path="teachers" element={<AdminTeachers />} />
+          <Route path="batches" element={<AdminBatches />} />
+          <Route path="programmes" element={<AdminProgrammes />} />
         </Route>
 
         <Route path="/admin/login" element={<AdminLogin />} />
@@ -79,6 +83,7 @@ function App() {
             }
           />
 
+          <Route path="history" element={null} />
           <Route
             path=":subjectId/dashboard"
             element={

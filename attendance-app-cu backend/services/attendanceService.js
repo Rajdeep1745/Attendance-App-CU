@@ -17,6 +17,7 @@ async function refreshAttendanceSummaries(client, subjectId, date, studentIds) {
     `UPDATE students s SET attendance_percentage = (
        SELECT COALESCE(ROUND(100.0 * COUNT(*) FILTER (WHERE a.present) / NULLIF(COUNT(*), 0), 1), 0)
        FROM student_attendances a WHERE a.student_id = s.student_id
+         AND a.program = s.program AND a.semester = s.semester
      ) WHERE s.student_id = ANY($1::uuid[])`,
     [studentIds],
   );
@@ -57,7 +58,7 @@ async function saveAttendance({
     // Serialize writes to a subject and lock students in a stable order so
     // concurrent subjects cannot overwrite a student's cached overall total.
     const subject = await client.query(
-      "SELECT subject_id FROM subjects WHERE subject_id = $1 AND teacher_id = $2 FOR UPDATE",
+      "SELECT subject_id FROM subjects WHERE subject_id = $1 AND can_teach(subject_id, $2) FOR UPDATE",
       [subjectId, teacherId],
     );
     if (!subject.rowCount) fail("Subject not found", 404);

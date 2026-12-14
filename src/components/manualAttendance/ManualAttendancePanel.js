@@ -1,3 +1,4 @@
+import useRecordedClassDates from "../../hooks/useRecordedClassDates";
 import { useEffect, useState } from "react";
 import PremiumDatePicker from "../premiumDatePicker/PremiumDatePicker";
 import useSingleFlight from "../../hooks/useSingleFlight";
@@ -28,6 +29,7 @@ const ManualAttendancePanel = ({
    */
 
   const today = formatLocalDate();
+  const classDates = useRecordedClassDates(subjectId);
 
   const [date, setDate] = useState(today);
   const [attendanceMap, setAttendanceMap] = useState({});
@@ -227,6 +229,7 @@ const ManualAttendancePanel = ({
         throw new Error(data?.error || "Failed to save attendance");
       }
 
+      classDates.refresh();
       showAlert?.("Saved", "Manual attendance saved successfully", "success");
 
       /*
@@ -274,6 +277,10 @@ const ManualAttendancePanel = ({
             label="Date"
             value={date}
             maxDate={today}
+            recordedDates={classDates.dates}
+            classDatesLoading={classDates.loading}
+            classDatesError={classDates.error}
+            onRetryClassDates={classDates.refresh}
             onChange={setDate}
           />
         </div>

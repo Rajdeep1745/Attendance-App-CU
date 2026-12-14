@@ -351,6 +351,7 @@ const Profile = () => {
                 <label>Department</label>
                 <input
                   value={profile.department}
+                  readOnly={!isTeacher}
                   onChange={(e) =>
                     setProfile({ ...profile, department: e.target.value })
                   }
@@ -361,6 +362,7 @@ const Profile = () => {
                 <label>Institution</label>
                 <input
                   value={profile.institution}
+                  readOnly={!isTeacher}
                   required
                   onChange={(e) =>
                     setProfile({ ...profile, institution: e.target.value })

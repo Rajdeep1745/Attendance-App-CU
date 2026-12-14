@@ -21,6 +21,13 @@ const uploadProfileAvatar = (req, res, next) => {
   });
 };
 
+router.get(
+  "/me/history",
+  auth,
+  roleMiddleware("student"),
+  require("../controllers/progressionController").getHistory,
+);
+
 // GET profile
 router.get("/me", auth, getCurrentUser);
 

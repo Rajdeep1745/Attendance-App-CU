@@ -7,7 +7,8 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "db:init": "node scripts/initDb.js",
-    "db:migrate": "node scripts/migrateDb.js"
+    "db:migrate": "node scripts/migrateDb.js",
+    "test": "node --test tests/*.test.js"
   },
   "keywords": [],
   "author": "",

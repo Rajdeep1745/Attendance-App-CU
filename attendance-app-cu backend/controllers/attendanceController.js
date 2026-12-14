@@ -7,7 +7,7 @@ const ensureTeacherSubjectAccess = async (subjectId, teacherId) => {
     `SELECT 1
      FROM subjects
      WHERE subject_id = $1
-       AND teacher_id = $2
+       AND can_teach(subject_id, $2)
      LIMIT 1`,
     [subjectId, teacherId],
   );
@@ -29,7 +29,7 @@ const getStudentRecordByStudentId = async (studentId) => {
   return result.rows[0] || null;
 };
 
-// Recalculate and store a student's overall attendance across ALL subjects.
+// Recalculate current-semester attendance while retaining earlier dated records.
 async function recalcStudentOverallAttendance(studentId) {
   const { rows } = await db.query(
     `SELECT
@@ -37,8 +37,9 @@ async function recalcStudentOverallAttendance(studentId) {
         COUNT(*) FILTER (
           WHERE present = true
         )::int AS attended_classes
-     FROM student_attendances
-     WHERE student_id = $1`,
+     FROM student_attendances a
+     JOIN students s ON s.student_id = a.student_id
+     WHERE a.student_id = $1 AND a.program = s.program AND a.semester = s.semester`,
     [studentId],
   );
 
@@ -149,7 +150,7 @@ exports.getAttendanceStats = async (req, res) => {
     }
 
     const { rows } = await db.query(
-      `SELECT attendance_percentage, date
+      `SELECT attendance_percentage, date::text AS date
        FROM subject_attendances
        WHERE subject_id = $1
        ORDER BY date ASC`,
@@ -229,7 +230,7 @@ exports.getAttendanceGraph = async (req, res) => {
     }
 
     const { rows } = await db.query(
-      `SELECT attendance_percentage, date
+      `SELECT attendance_percentage, date::text AS date
        FROM subject_attendances
        WHERE subject_id = $1
        ORDER BY date ASC`,
@@ -302,7 +303,7 @@ exports.getDailyAttendance = async (req, res) => {
             (
               SELECT COUNT(*)
               FROM student_attendances spa
-              WHERE spa.student_id = s.student_id
+              WHERE spa.student_id = s.student_id AND spa.program = s.program AND spa.semester = s.semester
                 AND spa.subject_id = $1
                 AND spa.present = TRUE
             )
@@ -311,7 +312,7 @@ exports.getDailyAttendance = async (req, res) => {
               (
                 SELECT COUNT(*)
                 FROM student_attendances spa
-                WHERE spa.student_id = s.student_id
+                WHERE spa.student_id = s.student_id AND spa.program = s.program AND spa.semester = s.semester
                   AND spa.subject_id = $1
               ),
               0
@@ -323,8 +324,7 @@ exports.getDailyAttendance = async (req, res) => {
         /* -----------------------------------------------
          * OVERALL ATTENDANCE
          *
-         * Calculated across every subject the student
-         * has attendance records for.
+         * Calculated across subjects in the current semester.
          * --------------------------------------------- */
 
         COALESCE(
@@ -333,7 +333,7 @@ exports.getDailyAttendance = async (req, res) => {
             (
               SELECT COUNT(*)
               FROM student_attendances soa
-              WHERE soa.student_id = s.student_id
+              WHERE soa.student_id = s.student_id AND soa.program = s.program AND soa.semester = s.semester
                 AND soa.present = TRUE
             )
             /
@@ -341,7 +341,7 @@ exports.getDailyAttendance = async (req, res) => {
               (
                 SELECT COUNT(*)
                 FROM student_attendances soa
-                WHERE soa.student_id = s.student_id
+                WHERE soa.student_id = s.student_id AND soa.program = s.program AND soa.semester = s.semester
               ),
               0
             )
@@ -367,6 +367,7 @@ exports.getDailyAttendance = async (req, res) => {
         ON sa.student_id = s.student_id
         AND sa.subject_id = e.subject_id
         AND sa.date = $2
+        AND sa.program = s.program AND sa.semester = s.semester
 
       WHERE e.subject_id = $1
 
@@ -436,7 +437,7 @@ exports.getFrequentAbsentees = async (req, res) => {
        JOIN users u
          ON u.id = s.student_id
        WHERE sa.subject_id = $1
-         AND sa.present = false
+         AND sa.present = false AND sa.program = s.program AND sa.semester = s.semester AND s.status = 'active'
        GROUP BY
           sa.student_id,
           u.name
