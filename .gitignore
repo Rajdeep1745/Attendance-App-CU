@@ -5,6 +5,7 @@
 /.pnp
 .pnp.js
 /attendance-app-cu backend/node_modules
+/attendance-app-cu backend/.local-db-backups/
 /face_service/.venv
 
 # env files

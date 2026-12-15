@@ -82,7 +82,7 @@ async function saveAttendance({
     );
     await refreshAttendanceSummaries(client, subjectId, date, [...ids]);
     const result = await client.query(
-      "SELECT attendance_percentage FROM subject_attendances WHERE subject_id = $1 AND date = $2",
+      "SELECT attendance_percentage FROM current_subject_attendances WHERE subject_id = $1 AND date = $2",
       [subjectId, date],
     );
     await client.query("COMMIT");

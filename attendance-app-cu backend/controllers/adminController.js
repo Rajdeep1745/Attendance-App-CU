@@ -30,8 +30,8 @@ const isValidProgrammeSemester = async (program, semester) => {
   }
   const result = await db.query(
     `SELECT 1
-     FROM academic_programme_semesters
-     WHERE program = $1 AND semester = $2
+     FROM academic_programmes
+     WHERE program = $1 AND $2 BETWEEN 1 AND semester_count
      LIMIT 1`,
     [String(program).trim(), Number(semester)],
   );
@@ -508,7 +508,6 @@ exports.getSubjects = async (req, res) => {
           s.program,
           s.semester,
           s.teacher_id,
-          s.assistant_id,
           ${assistantDetailsSql} AS teaching_assistants,
           u.name AS teacher_name,
           u.email AS teacher_email,

@@ -7,7 +7,7 @@ exports.getAcademicOptions = async (_req, res) => {
     const result = await db.query(`
       SELECT p.program, s.semester
       FROM academic_programmes p
-      LEFT JOIN academic_programme_semesters s ON s.program = p.program
+      CROSS JOIN LATERAL generate_series(1, p.semester_count) AS s(semester)
       ORDER BY p.program ASC, s.semester ASC
     `);
 

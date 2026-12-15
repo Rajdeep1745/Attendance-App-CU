@@ -85,7 +85,7 @@ const getStudentSubjectAttendance = async (studentId, subjectId) => {
 const getSubjectAverageAttendance = async (subjectId) => {
   const { rows } = await db.query(
     `SELECT attendance_percentage
-     FROM subject_attendances
+     FROM current_subject_attendances
      WHERE subject_id = $1`,
     [subjectId],
   );
@@ -421,7 +421,7 @@ exports.getStudentSubjectReports = async (req, res) => {
               ELSE 'Attendance not recorded'
             END AS status
 
-          FROM subject_attendances sa
+          FROM current_subject_attendances sa
 
           JOIN student_attendances sta
             ON sta.student_id = $2

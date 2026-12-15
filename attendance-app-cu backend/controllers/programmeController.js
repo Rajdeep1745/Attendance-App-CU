@@ -3,11 +3,10 @@ const { fail } = require("../utils/validation");
 
 exports.list = async (_req, res) => {
   const result = await db.query(`SELECT p.program,
-    COALESCE(array_agg(s.semester ORDER BY s.semester) FILTER (WHERE s.semester IS NOT NULL), '{}') AS semesters,
+    ARRAY(SELECT generate_series(1, p.semester_count)) AS semesters,
     (SELECT COUNT(*)::int FROM students st WHERE st.program = p.program) AS students,
     (SELECT COUNT(*)::int FROM subjects su WHERE su.program = p.program) AS subjects
-    FROM academic_programmes p LEFT JOIN academic_programme_semesters s ON s.program = p.program
-    GROUP BY p.program ORDER BY p.program`);
+    FROM academic_programmes p ORDER BY p.program`);
   res.json({ programmes: result.rows });
 };
 
@@ -69,12 +68,11 @@ exports.save = async (req, res) => {
     }
     if (!original || original !== program)
       await client.query(
-        "INSERT INTO academic_programmes(program) VALUES ($1)",
-        [program],
+        "INSERT INTO academic_programmes(program, semester_count) VALUES ($1, $2)",
+        [program, semesters],
       );
     await client.query(
-      `INSERT INTO academic_programme_semesters(program, semester)
-      SELECT $1, generate_series(1,$2::int) ON CONFLICT DO NOTHING`,
+      `UPDATE academic_programmes SET semester_count = $2 WHERE program = $1`,
       [program, semesters],
     );
     if (original && original !== program) {
@@ -104,10 +102,6 @@ exports.save = async (req, res) => {
         original,
       ]);
     }
-    await client.query(
-      "DELETE FROM academic_programme_semesters WHERE program = $1 AND semester > $2",
-      [program, semesters],
-    );
     // Re-evaluate derived dates after the catalogue's semester count changes.
     await client.query(
       "UPDATE academic_batches SET end_year = end_year WHERE program = $1",

@@ -56,7 +56,7 @@ async function importStudentRow(client, row, batchId = null) {
     !Number.isInteger(semester) ||
     !(
       await client.query(
-        "SELECT 1 FROM academic_programme_semesters WHERE program = $1 AND semester = $2",
+        "SELECT 1 FROM academic_programmes WHERE program = $1 AND $2 BETWEEN 1 AND semester_count",
         [program, semester],
       )
     ).rowCount

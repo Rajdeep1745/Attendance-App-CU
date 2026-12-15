@@ -15,8 +15,8 @@ exports.getState = async (_req, res) => {
       AND s.semester >= course.max_semester)::int AS final_students,
     COALESCE((SELECT json_agg(changes ORDER BY changes.from_semester) FROM (
       SELECT st.semester AS from_semester,
-        (SELECT MIN(p.semester) FROM academic_programme_semesters p
-          WHERE p.program = st.program AND p.semester > st.semester) AS to_semester,
+        (SELECT st.semester + 1 FROM academic_programmes p
+          WHERE p.program = st.program AND st.semester < p.semester_count) AS to_semester,
         COUNT(*)::int AS students
       FROM students st WHERE st.batch_id = b.id AND st.status = 'active'
         AND st.last_upgrade_revision < a.revision AND a.parity IS NOT NULL
@@ -25,7 +25,7 @@ exports.getState = async (_req, res) => {
     ) changes), '[]'::json) AS semester_changes
     FROM academic_batches b CROSS JOIN academic_settings a
     LEFT JOIN students s ON s.batch_id = b.id
-    LEFT JOIN LATERAL (SELECT MAX(semester) AS max_semester FROM academic_programme_semesters p WHERE p.program = b.program) course ON TRUE
+    LEFT JOIN LATERAL (SELECT semester_count AS max_semester FROM academic_programmes p WHERE p.program = b.program) course ON TRUE
     GROUP BY b.id, a.parity, a.revision, course.max_semester
     ORDER BY b.program, b.start_year DESC NULLS LAST, b.name`);
   res.json({
@@ -88,10 +88,10 @@ exports.createBatch = async (req, res) => {
     const {
       rows: [course],
     } = await client.query(
-      "SELECT MAX(semester)::int AS max_semester, CEIL(MAX(semester) / 2.0)::int AS years FROM academic_programme_semesters WHERE program = $1",
+      "SELECT semester_count AS max_semester, CEIL(semester_count / 2.0)::int AS years FROM academic_programmes WHERE program = $1",
       [program],
     );
-    if (!course.years) fail("Choose a configured programme for the batch.");
+    if (!course?.years) fail("Choose a configured programme for the batch.");
     const semester = (new Date().getFullYear() - start_year) * 2 + 1;
     if (semester < 1 || semester > course.max_semester)
       fail(
@@ -179,10 +179,10 @@ exports.editBatch = async (req, res) => {
     const {
       rows: [course],
     } = await client.query(
-      "SELECT CEIL(MAX(semester) / 2.0)::int AS years FROM academic_programme_semesters WHERE program = $1",
+      "SELECT CEIL(semester_count / 2.0)::int AS years FROM academic_programmes WHERE program = $1",
       [source.program],
     );
-    if (!course.years) fail("The programme has no configured semesters.");
+    if (!course?.years) fail("The programme has no configured semesters.");
     const effectiveEnd = startYear + course.years;
     if (effectiveEnd > 2200) fail("Choose an earlier batch starting year.");
     const {
@@ -258,8 +258,8 @@ exports.upgrade = async (req, res) => {
     for (const batch of batches) {
       const { rows: students } = await client.query(
         `SELECT s.*,
-        (SELECT MIN(semester) FROM academic_programme_semesters p
-          WHERE p.program = s.program AND p.semester > s.semester) AS next_semester
+        (SELECT s.semester + 1 FROM academic_programmes p
+          WHERE p.program = s.program AND s.semester < p.semester_count) AS next_semester
         FROM students s WHERE batch_id = $1 AND status = 'active' AND last_upgrade_revision < $2
         ORDER BY student_id FOR UPDATE OF s`,
         [batch.id, revision],
@@ -314,10 +314,6 @@ exports.upgrade = async (req, res) => {
         if (student.next_semester) upgraded++;
         else passed++;
       }
-      await client.query(
-        "UPDATE academic_batches SET last_revision = $2 WHERE id = $1",
-        [batch.id, revision],
-      );
     }
     // Old session dates must not leak into a new cohort's subject reports.
     await client.query(`DELETE FROM subject_attendances sa WHERE NOT EXISTS

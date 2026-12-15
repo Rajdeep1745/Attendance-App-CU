@@ -151,7 +151,7 @@ exports.getAttendanceStats = async (req, res) => {
 
     const { rows } = await db.query(
       `SELECT attendance_percentage, date::text AS date
-       FROM subject_attendances
+       FROM current_subject_attendances
        WHERE subject_id = $1
        ORDER BY date ASC`,
       [subjectId],
@@ -231,7 +231,7 @@ exports.getAttendanceGraph = async (req, res) => {
 
     const { rows } = await db.query(
       `SELECT attendance_percentage, date::text AS date
-       FROM subject_attendances
+       FROM current_subject_attendances
        WHERE subject_id = $1
        ORDER BY date ASC`,
       [subjectId],
@@ -492,7 +492,8 @@ exports.getStudentAttendanceByDate = async (req, res) => {
           created_at
        FROM student_attendances
        WHERE student_id = $1
-         AND date = $2`,
+         AND date = $2
+         AND (program, semester) = (SELECT program, semester FROM students WHERE student_id = $1)`,
       [studentId, date],
     );
 

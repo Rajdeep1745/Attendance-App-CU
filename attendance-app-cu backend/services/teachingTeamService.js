@@ -37,8 +37,8 @@ async function saveTeachingTeam(subjectId, teacherId, assistantIds) {
     if (teachers.rowCount !== ids.length)
       fail("One or more selected teachers no longer exist");
     await client.query(
-      "UPDATE subjects SET teacher_id = $2, assistant_id = $3 WHERE subject_id = $1",
-      [subjectId, teacherId || null, assistantIds[0] || null],
+      "UPDATE subjects SET teacher_id = $2 WHERE subject_id = $1",
+      [subjectId, teacherId || null],
     );
     await client.query(
       "DELETE FROM subject_teaching_assistants WHERE subject_id = $1",
