@@ -3,7 +3,6 @@ require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
 const { Client } = require("pg");
-const runMigrations = require("./migrations");
 
 async function initDb() {
   const client = new Client({
@@ -23,13 +22,13 @@ async function initDb() {
     console.log("Connected to PostgreSQL.");
 
     await client.query(sql);
-    await runMigrations(client);
 
     console.log("Database schema initialized successfully.");
   } catch (err) {
-    console.error("Database initialization failed.");
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Database initialization failed; changes were rolled back.");
     console.error(err);
-    process.exit(1);
+    process.exitCode = 1;
   } finally {
     await client.end();
   }

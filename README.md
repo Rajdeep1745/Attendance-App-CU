@@ -56,7 +56,9 @@ For a **new empty database**, create the database/login and run:
 npm --prefix "./attendance-app-cu backend" run db:init
 ```
 
-Bootstrap is not repeatable against existing tables. Configure `academic_programmes` and `academic_programme_semesters` in PostgreSQL; no fixed choices or accounts are seeded from code.
+`db:init` executes only the complete current `db/schema.sql` snapshot, atomically; it does not execute migration files. You can also run `schema.sql` directly in a PostgreSQL client. Both methods include the required settings row and record migrations 001–013 as already represented, so backend startup skips them. No accounts, programmes or subjects are seeded.
+
+Setup is for an empty database and is not repeatable against existing tables. Configure each programme and its positive `semester_count` in `academic_programmes`; semesters 1 through that count are valid.
 
 For an **existing database**, pending versioned migrations run automatically whenever the backend starts, before it accepts requests. Already-applied migrations are skipped. If migration fails, startup stops; it does not serve against a partially updated schema. The optional manual command is:
 
@@ -64,7 +66,7 @@ For an **existing database**, pending versioned migrations run automatically whe
 npm --prefix "./attendance-app-cu backend" run db:migrate
 ```
 
-The local account-security/semester migration has been applied. The app's DB role lacks REFERENCES privileges on the academic tables; their owner must apply [academic_constraints.sql](<attendance-app-cu backend/db/admin/academic_constraints.sql>) once to add the existing-database composite foreign keys. The backend already validates choices against those tables. Migration execution preserves data and rolls back on failure.
+The current snapshot includes programme foreign keys and semester-range validation triggers. Existing database migrations preserve data and roll back on failure; the migration role must own the objects it alters or receive the required privileges from their owner.
 
 ## Run
 
@@ -153,10 +155,10 @@ Primary teachers and assigned teaching assistants share the same permissions for
 
 APK building and publishing are managed by the project owner. Source updates and checks do not update the distributed APK.
 
-Migration `011_programme_semester_counts.sql` converts the legacy semester catalogue to a positive `semester_count` on each programme and removes `academic_programme_semesters`. Existing maximum semesters are preserved; empty catalogues start at one semester. Database triggers reject out-of-range student/subject semesters and duration reductions that exclude existing records. Historical schema and migrations intentionally retain their original bootstrap definitions; always run all migrations after `db/schema.sql` (as `db:init` does).
+Migration `011_programme_semester_counts.sql` converts the legacy semester catalogue to a positive `semester_count` on each programme and removes `academic_programme_semesters`. Existing maximum semesters are preserved; empty catalogues start at one semester. Database triggers reject out-of-range student/subject semesters and duration reductions that exclude existing records. The current `db/schema.sql` snapshot includes these changes directly; the versioned migration remains available for existing databases.
 
 Live subject averages, graphs, class counts and reports use `current_subject_attendances`, calculated from dated attendance belonging to the currently enrolled, active students in the matching programme and semester. Previous cohorts retain their history without contributing to the replacement roster. If students from multiple batches are enrolled in the same programme/semester, subject-level reports cover that combined current roster.
 
 Migration `012_current_semester_attendance.sql` removes the redundant batch `last_revision` field; each student's `last_upgrade_revision` still prevents duplicate upgrades. Student attendance percentages use only dated records matching the current programme and semester. Database triggers reset the percentage to zero whenever programme, semester or status changes, and refresh it when attendance records are inserted, edited or deleted. Earlier semesters retain their dated history without contributing to the current percentage.
 
-Migration `013_remove_legacy_account_and_assistant_fields.sql` removes `subjects.assistant_id` and `users.must_change_password`. Teaching assistants remain in `subject_teaching_assistants`, which is the source used for access checks and teaching-team changes. Historical migrations retain their original definitions so fresh setup and existing database upgrades follow the same sequence.
+Migration `013_remove_legacy_account_and_assistant_fields.sql` removes `subjects.assistant_id` and `users.must_change_password`. Teaching assistants remain in `subject_teaching_assistants`, which is the source used for access checks and teaching-team changes. Historical migrations retain their original definitions for existing installations. Fresh installations use the complete current schema snapshot instead.
