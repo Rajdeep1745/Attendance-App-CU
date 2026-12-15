@@ -1,4 +1,4 @@
--- Current schema snapshot through migration 013.
+-- Current schema snapshot through migration 016.
 -- Run this file once against an empty database. No migration files are required.
 -- Keep table definitions, functions, triggers and migration records current together.
 BEGIN;
@@ -66,6 +66,17 @@ CREATE TABLE academic_settings (
 );
 
 INSERT INTO academic_settings(id) VALUES (TRUE);
+
+CREATE TABLE academic_terms (
+  revision INTEGER PRIMARY KEY,
+  academic_year INTEGER NOT NULL CHECK (academic_year BETWEEN 1900 AND 2200),
+  parity TEXT CHECK (parity IN ('even', 'odd')),
+  start_month DATE CHECK (EXTRACT(DAY FROM start_month) = 1),
+  requires_upgrade BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+INSERT INTO academic_terms(revision, academic_year, parity)
+SELECT revision, academic_year, parity FROM academic_settings;
 
 CREATE TABLE academic_batches (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -137,6 +148,7 @@ CREATE TABLE students (
     batch_id UUID REFERENCES academic_batches(id),
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'passed')),
     last_upgrade_revision INTEGER NOT NULL DEFAULT 0,
+    term_revision INTEGER NOT NULL REFERENCES academic_terms(revision),
 
     CONSTRAINT students_batch_program_fk FOREIGN KEY (batch_id, program)
         REFERENCES academic_batches(id, program) DEFERRABLE INITIALLY IMMEDIATE
@@ -204,6 +216,7 @@ CREATE TABLE student_attendances (
 
     program TEXT NOT NULL,
     semester INTEGER NOT NULL,
+    term_revision INTEGER REFERENCES academic_terms(revision),
 
     UNIQUE(student_id, subject_id, date)
 );
@@ -282,11 +295,38 @@ ON subjects(teacher_id);
 
 CREATE INDEX idx_students_batch ON students(batch_id);
 CREATE INDEX idx_subject_teaching_assistants_teacher ON subject_teaching_assistants(teacher_id);
+CREATE INDEX student_attendance_term_idx ON student_attendances(term_revision, student_id, subject_id, date);
 CREATE INDEX student_attendance_semester_idx ON student_attendances(student_id, program, semester);
 
 -- =====================================================
 -- ACADEMIC VALIDATION AND AUTOMATIC BATCH ASSIGNMENT
 -- =====================================================
+
+CREATE VIEW current_student_attendances AS
+SELECT a.* FROM student_attendances a
+JOIN students s ON s.student_id = a.student_id
+JOIN academic_terms term ON term.revision = a.term_revision
+JOIN academic_settings cycle ON cycle.revision = term.revision
+WHERE s.status = 'active' AND s.term_revision = a.term_revision
+  AND a.program = s.program AND a.semester = s.semester
+  AND term.start_month IS NOT NULL AND a.date >= term.start_month
+  AND (term.parity IS NULL OR s.semester % 2 = CASE term.parity WHEN 'even' THEN 0 ELSE 1 END);
+
+CREATE VIEW current_term_enrollments AS
+SELECT e.* FROM enrollments e
+JOIN students s ON s.student_id=e.student_id
+JOIN academic_settings cycle ON cycle.revision=s.term_revision
+WHERE s.status='active';
+
+CREATE VIEW current_term_subject_attendances AS
+SELECT a.subject_id, a.date,
+  ROUND(100.0 * COUNT(*) FILTER (WHERE a.present) / COUNT(*)) AS attendance_percentage,
+  COUNT(*) FILTER (WHERE a.present) AS presences
+FROM current_student_attendances a
+JOIN enrollments e ON e.student_id = a.student_id AND e.subject_id = a.subject_id
+JOIN subjects su ON su.subject_id = a.subject_id
+WHERE su.program = a.program AND su.semester = a.semester
+GROUP BY a.subject_id, a.date;
 
 CREATE FUNCTION validate_programme_semester() RETURNS TRIGGER
 LANGUAGE plpgsql AS $$
@@ -317,36 +357,13 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION assign_automatic_student_batch() RETURNS TRIGGER
-LANGUAGE plpgsql AS $$
-DECLARE
-  cycle_year INTEGER;
-  course_years INTEGER;
-  cohort_start INTEGER;
-  cohort_end INTEGER;
+CREATE FUNCTION assign_existing_student_batch() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
-  SELECT CEIL(semester_count / 2.0)::int INTO course_years
-  FROM academic_programmes WHERE program = NEW.program;
-  IF course_years IS NULL THEN
-    RAISE EXCEPTION 'Programme has no configured semesters' USING ERRCODE = '23514';
+  IF NEW.batch_id IS NULL OR NOT EXISTS (
+    SELECT 1 FROM academic_batches WHERE id = NEW.batch_id AND program = NEW.program
+  ) THEN
+    RAISE EXCEPTION 'Select an existing batch for this programme. Create the first students in Batches.' USING ERRCODE = '23514';
   END IF;
-  -- Keep the known admission year during programme changes and semester upgrades.
-  IF NEW.batch_id IS NOT NULL THEN
-    SELECT start_year INTO cohort_start FROM academic_batches WHERE id = NEW.batch_id;
-    IF cohort_start IS NULL THEN
-      RAISE EXCEPTION 'Batch not found or missing starting year' USING ERRCODE = '23503';
-    END IF;
-  ELSE
-    SELECT academic_year INTO cycle_year FROM academic_settings WHERE id;
-    cohort_start = cycle_year - ((NEW.semester - 1) / 2);
-  END IF;
-  cohort_end = cohort_start + course_years;
-  INSERT INTO academic_batches(program, start_year, end_year, name)
-  VALUES (NEW.program, cohort_start, cohort_end, NEW.program || ' ' || cohort_start || '-' || RIGHT(cohort_end::text, 2))
-  ON CONFLICT (program, start_year) DO NOTHING;
-  SELECT id INTO NEW.batch_id FROM academic_batches
-  WHERE program = NEW.program AND start_year = cohort_start;
-
   RETURN NEW;
 END;
 $$;
@@ -377,7 +394,7 @@ $$;
 -- ENROLLMENT SYNCHRONIZATION
 -- =====================================================
 
-CREATE FUNCTION sync_current_student_enrollments()
+CREATE FUNCTION sync_dated_student_enrollments()
 RETURNS TRIGGER
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -390,14 +407,16 @@ BEGIN
   ON CONFLICT DO NOTHING;
   UPDATE subjects su
   SET total_students = (
-    SELECT COUNT(*) FROM enrollments e WHERE e.subject_id = su.subject_id
+    SELECT COUNT(*) FROM enrollments e JOIN students st ON st.student_id=e.student_id
+    WHERE e.subject_id=su.subject_id AND st.status='active'
+      AND st.term_revision=(SELECT revision FROM academic_settings)
   );
 
   RETURN NEW;
 END;
 $$;
 
-CREATE FUNCTION sync_current_subject_enrollments()
+CREATE FUNCTION sync_dated_subject_enrollments()
 RETURNS TRIGGER
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -410,7 +429,9 @@ BEGIN
   ON CONFLICT DO NOTHING;
   UPDATE subjects
   SET total_students = (
-    SELECT COUNT(*) FROM enrollments e WHERE e.subject_id = NEW.subject_id
+    SELECT COUNT(*) FROM enrollments e JOIN students st ON st.student_id=e.student_id
+    WHERE e.subject_id=NEW.subject_id AND st.status='active'
+      AND st.term_revision=(SELECT revision FROM academic_settings)
   )
   WHERE subject_id = NEW.subject_id;
 
@@ -438,50 +459,63 @@ $$;
 -- ATTENDANCE SNAPSHOTS AND CURRENT SEMESTER PERCENTAGES
 -- =====================================================
 
-CREATE FUNCTION capture_attendance_semester() RETURNS TRIGGER
-LANGUAGE plpgsql AS $$
+CREATE FUNCTION capture_term_attendance() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+DECLARE
+  student students%ROWTYPE;
+  term academic_terms%ROWTYPE;
 BEGIN
-  SELECT program, semester INTO NEW.program, NEW.semester
-  FROM subjects
-  WHERE subject_id = NEW.subject_id;
-
+  SELECT * INTO student FROM students WHERE student_id = NEW.student_id FOR UPDATE;
+  SELECT t.* INTO term FROM academic_terms t JOIN academic_settings cycle ON cycle.revision = t.revision;
+  IF student.status <> 'active' OR student.term_revision IS DISTINCT FROM term.revision
+    OR NOT EXISTS (SELECT 1 FROM enrollments e JOIN subjects su ON su.subject_id = e.subject_id
+      WHERE e.student_id = NEW.student_id AND e.subject_id = NEW.subject_id
+        AND su.program = student.program AND su.semester = student.semester)
+    OR (term.parity IS NOT NULL AND student.semester % 2 <> CASE term.parity WHEN 'even' THEN 0 ELSE 1 END) THEN
+    RAISE EXCEPTION 'Student is not enrolled in this subject for the current academic cycle' USING ERRCODE = '23514';
+  END IF;
+  IF term.start_month IS NULL THEN
+    RAISE EXCEPTION 'The admin must save the semester start month before attendance can be recorded' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.date < term.start_month THEN
+    RAISE EXCEPTION 'Attendance cannot be before the semester start month (%)', TO_CHAR(term.start_month, 'YYYY-MM') USING ERRCODE = '23514';
+  END IF;
+  IF TG_OP = 'UPDATE' AND OLD.term_revision IS DISTINCT FROM term.revision THEN
+    RAISE EXCEPTION 'Attendance from an earlier academic cycle cannot be overwritten' USING ERRCODE = '23514';
+  END IF;
+  NEW.program = student.program;
+  NEW.semester = student.semester;
+  NEW.term_revision = term.revision;
   RETURN NEW;
 END;
 $$;
 
-CREATE FUNCTION reset_current_semester_attendance() RETURNS TRIGGER
-LANGUAGE plpgsql AS $$
+CREATE FUNCTION assign_student_academic_term() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
-  IF OLD.program IS DISTINCT FROM NEW.program
-    OR OLD.semester IS DISTINCT FROM NEW.semester
-    OR OLD.status IS DISTINCT FROM NEW.status THEN
+  IF TG_OP = 'INSERT' THEN
+    SELECT revision INTO NEW.term_revision FROM academic_settings;
+  ELSIF OLD.program IS DISTINCT FROM NEW.program OR OLD.semester IS DISTINCT FROM NEW.semester THEN
+    SELECT revision INTO NEW.term_revision FROM academic_settings;
+  END IF;
+  IF TG_OP = 'UPDATE' AND (OLD.term_revision IS DISTINCT FROM NEW.term_revision
+    OR OLD.program IS DISTINCT FROM NEW.program OR OLD.semester IS DISTINCT FROM NEW.semester
+    OR OLD.status IS DISTINCT FROM NEW.status) THEN
     NEW.attendance_percentage = 0;
   END IF;
-
   RETURN NEW;
 END;
 $$;
 
-CREATE FUNCTION refresh_current_semester_attendance() RETURNS TRIGGER
-LANGUAGE plpgsql AS $$
+CREATE FUNCTION refresh_term_attendance() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE
   previous_student UUID;
   current_student UUID;
 BEGIN
-  IF TG_OP <> 'INSERT' THEN
-    previous_student = OLD.student_id;
-  END IF;
-  IF TG_OP <> 'DELETE' THEN
-    current_student = NEW.student_id;
-  END IF;
-
-  UPDATE students st SET attendance_percentage = CASE WHEN st.status = 'active' THEN (
+  IF TG_OP <> 'INSERT' THEN previous_student = OLD.student_id; END IF;
+  IF TG_OP <> 'DELETE' THEN current_student = NEW.student_id; END IF;
+  UPDATE students s SET attendance_percentage = (
     SELECT COALESCE(ROUND(100.0 * COUNT(*) FILTER (WHERE a.present) / NULLIF(COUNT(*), 0), 1), 0)
-    FROM student_attendances a
-    WHERE a.student_id = st.student_id AND a.program = st.program AND a.semester = st.semester
-  ) ELSE 0 END
-  WHERE st.student_id IN (previous_student, current_student);
-
+    FROM current_student_attendances a WHERE a.student_id = s.student_id
+  ) WHERE s.student_id IN (previous_student, current_student);
   RETURN NULL;
 END;
 $$;
@@ -561,37 +595,37 @@ CREATE TRIGGER trg_validate_programme_duration
 BEFORE UPDATE OF semester_count ON academic_programmes
 FOR EACH ROW EXECUTE FUNCTION validate_programme_duration();
 
-CREATE TRIGGER trg_assign_automatic_student_batch
+CREATE TRIGGER trg_assign_existing_student_batch
 BEFORE INSERT OR UPDATE OF program, batch_id ON students
-FOR EACH ROW EXECUTE FUNCTION assign_automatic_student_batch();
+FOR EACH ROW EXECUTE FUNCTION assign_existing_student_batch();
 
 CREATE TRIGGER standardize_batch_name
 BEFORE INSERT OR UPDATE OF program, start_year, end_year, name ON academic_batches
 FOR EACH ROW EXECUTE FUNCTION standardize_batch_name();
 
 CREATE TRIGGER trg_sync_student_enrollments
-AFTER INSERT OR UPDATE OF program, semester, status ON students
-FOR EACH ROW EXECUTE FUNCTION sync_current_student_enrollments();
+AFTER INSERT OR UPDATE OF program, semester, status, term_revision ON students
+FOR EACH ROW EXECUTE FUNCTION sync_dated_student_enrollments();
 
 CREATE TRIGGER trg_sync_subject_enrollments
 AFTER INSERT OR UPDATE OF program, semester ON subjects
-FOR EACH ROW EXECUTE FUNCTION sync_current_subject_enrollments();
+FOR EACH ROW EXECUTE FUNCTION sync_dated_subject_enrollments();
 
 CREATE TRIGGER trg_validate_current_enrollment
 BEFORE INSERT OR UPDATE ON enrollments
 FOR EACH ROW EXECUTE FUNCTION validate_current_enrollment();
 
-CREATE TRIGGER capture_attendance_semester
-BEFORE INSERT OR UPDATE OF subject_id, student_id ON student_attendances
-FOR EACH ROW EXECUTE FUNCTION capture_attendance_semester();
+CREATE TRIGGER capture_term_attendance
+BEFORE INSERT OR UPDATE OF present, date, subject_id, student_id ON student_attendances
+FOR EACH ROW EXECUTE FUNCTION capture_term_attendance();
 
-CREATE TRIGGER trg_reset_current_semester_attendance
-BEFORE UPDATE OF program, semester, status ON students
-FOR EACH ROW EXECUTE FUNCTION reset_current_semester_attendance();
+CREATE TRIGGER trg_assign_student_academic_term
+BEFORE INSERT OR UPDATE OF program, semester, status, term_revision ON students
+FOR EACH ROW EXECUTE FUNCTION assign_student_academic_term();
 
-CREATE TRIGGER trg_refresh_current_semester_attendance
+CREATE TRIGGER trg_refresh_term_attendance
 AFTER INSERT OR UPDATE OR DELETE ON student_attendances
-FOR EACH ROW EXECUTE FUNCTION refresh_current_semester_attendance();
+FOR EACH ROW EXECUTE FUNCTION refresh_term_attendance();
 
 CREATE TRIGGER trg_student_face_updated_at
 BEFORE UPDATE ON student_face_data
@@ -612,6 +646,24 @@ JOIN subjects su ON su.subject_id = a.subject_id
 WHERE st.status = 'active' AND a.program = st.program AND a.semester = st.semester
   AND su.program = a.program AND su.semester = a.semester
 GROUP BY a.subject_id, a.date;
+
+-- A start month can be configured before an upgrade without opening attendance.
+CREATE FUNCTION guard_pending_term_attendance() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM academic_terms term
+    JOIN academic_settings cycle ON cycle.revision=term.revision
+    WHERE term.requires_upgrade
+  ) THEN
+    RAISE EXCEPTION 'Upgrade students before recording attendance for the new academic cycle' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER before_term_attendance_upgrade
+BEFORE INSERT OR UPDATE OF present, date, subject_id, student_id ON student_attendances
+FOR EACH ROW EXECUTE FUNCTION guard_pending_term_attendance();
 
 -- =====================================================
 -- SNAPSHOT MIGRATION BASELINE
@@ -637,6 +689,9 @@ INSERT INTO schema_migrations(name) VALUES
     ('010_remove_third_semester_year.sql'),
     ('011_programme_semester_counts.sql'),
     ('012_current_semester_attendance.sql'),
-    ('013_remove_legacy_account_and_assistant_fields.sql');
+    ('013_remove_legacy_account_and_assistant_fields.sql'),
+    ('014_academic_term_boundaries.sql'),
+    ('015_repair_academic_term_setup.sql'),
+    ('016_guard_pending_term_attendance.sql');
 
 COMMIT;

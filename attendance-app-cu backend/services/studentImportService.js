@@ -64,6 +64,30 @@ async function importStudentRow(client, row, batchId = null) {
     fail(
       "Invalid program and semester combination. Use the configured programme names and semesters.",
     );
+  if (!batchId) {
+    const batchName = String(row.batch_name || "").trim();
+    if (!batchName)
+      fail(
+        "batch_name is required. Select a batch already created in Batches.",
+      );
+    const {
+      rows: [batch],
+    } = await client.query(
+      "SELECT id FROM academic_batches WHERE name=$1 AND program=$2 FOR NO KEY UPDATE",
+      [batchName, program],
+    );
+    if (!batch)
+      fail(
+        "Batch not found for this programme. Create the batch and its first students in Batches.",
+      );
+    const members = await client.query(
+      "SELECT DISTINCT semester FROM students WHERE batch_id=$1 AND status='active'",
+      [batch.id],
+    );
+    if (!members.rows.some((member) => member.semester === semester))
+      fail("The semester must match an active semester in the selected batch.");
+    batchId = batch.id;
+  }
   const existing = await client.query(
     "SELECT id, role FROM users WHERE LOWER(email) = $1 FOR UPDATE",
     [email],
@@ -72,15 +96,14 @@ async function importStudentRow(client, row, batchId = null) {
     const user = existing.rows[0];
     if (user.role !== "student")
       fail("This email belongs to a non-student account; it was not changed.");
-    if (
-      !(
-        await client.query(
-          "SELECT student_id FROM students WHERE student_id = $1",
-          [user.id],
-        )
-      ).rowCount
-    )
+    const profile = await client.query(
+      "SELECT student_id, status, batch_id, program, semester FROM students WHERE student_id=$1 FOR UPDATE",
+      [user.id],
+    );
+    if (!profile.rowCount)
       fail("The account is marked as a student but has no student profile.");
+    if (profile.rows[0].status === "passed")
+      fail("Passed students cannot be reimported into an active batch.");
     // Preserve account credentials, attendance, face data and progression markers.
     await client.query(
       `UPDATE users SET name = $1, department = $2, institution = $3,

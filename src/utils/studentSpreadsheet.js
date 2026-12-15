@@ -6,6 +6,7 @@ export const spreadsheetColumns = [
   "roll_no",
   "program",
   "semester",
+  "batch_name",
 ];
 
 const csvCell = (value) => {
@@ -34,7 +35,14 @@ export const parseCsv = (
   text,
   {
     columns = spreadsheetColumns,
-    requiredColumns = ["name", "email", "roll_no", "program", "semester"],
+    requiredColumns = [
+      "name",
+      "email",
+      "roll_no",
+      "program",
+      "semester",
+      "batch_name",
+    ],
   } = {},
 ) => {
   const rows = [];

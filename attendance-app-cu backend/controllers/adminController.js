@@ -120,6 +120,7 @@ exports.getStudents = async (req, res) => {
 
             s.roll_no,
             s.batch_id,
+            b.name AS batch_name,
             s.status,
 
             s.program,
@@ -132,6 +133,7 @@ exports.getStudents = async (req, res) => {
 
           INNER JOIN users u
             ON u.id = s.student_id
+          LEFT JOIN academic_batches b ON b.id = s.batch_id
 
           ORDER BY
             s.program ASC,
@@ -224,7 +226,7 @@ exports.getStudent = async (req, res) => {
 exports.updateStudent = async (req, res) => {
   const { studentId } = req.params;
 
-  const { roll_no, program, semester } = req.body;
+  const { roll_no, program, semester, batch_id } = req.body;
 
   // -------------------------------------------------------
   // Require all three values
@@ -274,6 +276,15 @@ exports.updateStudent = async (req, res) => {
   }
 
   try {
+    const membership = await db.query(
+      `SELECT b.id FROM academic_batches b JOIN students s ON s.student_id=$1
+       WHERE b.id=COALESCE($2::uuid,s.batch_id) AND b.program=$3`,
+      [studentId, batch_id || null, studentProgram],
+    );
+    if (!membership.rowCount)
+      return res
+        .status(400)
+        .json({ error: "Select an existing batch for this programme." });
     const result = await db.query(
       `
         UPDATE students
@@ -281,7 +292,8 @@ exports.updateStudent = async (req, res) => {
         SET
           roll_no = $1,
           program = $2,
-          semester = $3
+          semester = $3,
+          batch_id = $5
 
         WHERE student_id = $4
 
@@ -295,7 +307,13 @@ exports.updateStudent = async (req, res) => {
           attendance_percentage,
           created_at
       `,
-      [studentRollNo, studentProgram, studentSemester, studentId],
+      [
+        studentRollNo,
+        studentProgram,
+        studentSemester,
+        studentId,
+        membership.rows[0].id,
+      ],
     );
 
     if (result.rows.length === 0) {
@@ -388,13 +406,13 @@ exports.createSubject = async (req, res) => {
     await db.query(
       `INSERT INTO enrollments (student_id, subject_id)
        SELECT s.student_id, $1 FROM students s
-       WHERE s.program = $2 AND s.semester = $3
+       WHERE s.program = $2 AND s.semester = $3 AND s.status='active'
        ON CONFLICT (student_id, subject_id) DO NOTHING`,
       [id, cleanProgram, cleanSemester],
     );
 
     const count = await db.query(
-      `SELECT COUNT(*)::int AS count FROM enrollments WHERE subject_id = $1`,
+      `SELECT COUNT(*)::int AS count FROM current_term_enrollments WHERE subject_id = $1`,
       [id],
     );
     await db.query(
@@ -457,12 +475,12 @@ exports.updateSubject = async (req, res) => {
     await db.query(
       `INSERT INTO enrollments (student_id, subject_id)
        SELECT s.student_id, $1 FROM students s
-       WHERE s.program = $2 AND s.semester = $3
+       WHERE s.program = $2 AND s.semester = $3 AND s.status='active'
        ON CONFLICT (student_id, subject_id) DO NOTHING`,
       [subjectId, cleanProgram, cleanSemester],
     );
     const count = await db.query(
-      `SELECT COUNT(*)::int AS count FROM enrollments WHERE subject_id = $1`,
+      `SELECT COUNT(*)::int AS count FROM current_term_enrollments WHERE subject_id = $1`,
       [subjectId],
     );
     await db.query(
@@ -670,7 +688,8 @@ exports.getSubjectStudents = async (req, res) => {
          AND e.subject_id = $1
 
         WHERE s.program = $2
-          AND s.semester = $3
+          AND s.semester = $3 AND s.status='active'
+          AND s.term_revision=(SELECT revision FROM academic_settings)
 
         ORDER BY
           s.roll_no ASC,
@@ -825,7 +844,7 @@ exports.enrollStudent = async (req, res) => {
 
         SET total_students = (
           SELECT COUNT(*)
-          FROM enrollments
+          FROM current_term_enrollments
           WHERE subject_id = $1
         )
 
@@ -911,7 +930,7 @@ exports.removeStudentFromSubject = async (req, res) => {
 
         SET total_students = (
           SELECT COUNT(*)
-          FROM enrollments
+          FROM current_term_enrollments
           WHERE subject_id = $1
         )
 
@@ -1045,9 +1064,10 @@ exports.exportStudents = async (req, res) => {
     const result = await db.query(
       `SELECT
          u.name, u.email, u.department, u.institution, u.avatar,
-         s.roll_no, s.program, s.semester
+         s.roll_no, s.program, s.semester, b.name AS batch_name
        FROM students s
        INNER JOIN users u ON u.id = s.student_id
+       LEFT JOIN academic_batches b ON b.id = s.batch_id
        ORDER BY s.program ASC, s.semester ASC, s.roll_no ASC, u.name ASC`,
     );
 

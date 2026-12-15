@@ -1,6 +1,27 @@
 const db = require("../config/db");
 const { recognizeFaces } = require("../utils/faceService");
 const { isDate } = require("../utils/validation");
+const { requireAttendanceMonth } = require("../services/academicTermService");
+
+exports.getAttendanceRules = async (req, res, next) => {
+  try {
+    const {
+      rows: [term],
+    } = await db.query(
+      `SELECT cycle.revision,
+      CASE WHEN term.requires_upgrade THEN NULL
+        ELSE TO_CHAR(term.start_month, 'YYYY-MM-DD') END AS start_date
+      FROM academic_settings cycle JOIN academic_terms term ON term.revision=cycle.revision
+      WHERE can_teach($1,$2)`,
+      [req.params.subjectId, req.user.id],
+    );
+    if (!term) return res.status(403).json({ error: "Access denied" });
+    res.set("Cache-Control", "no-store");
+    res.json(term);
+  } catch (error) {
+    next(error);
+  }
+};
 
 const ensureTeacherSubjectAccess = async (subjectId, teacherId) => {
   const result = await db.query(
@@ -37,7 +58,7 @@ async function recalcStudentOverallAttendance(studentId) {
         COUNT(*) FILTER (
           WHERE present = true
         )::int AS attended_classes
-     FROM student_attendances a
+     FROM current_student_attendances a
      JOIN students s ON s.student_id = a.student_id
      WHERE a.student_id = $1 AND a.program = s.program AND a.semester = s.semester`,
     [studentId],
@@ -95,7 +116,7 @@ function normalizeFaceEmbedding(rawEmbedding) {
 async function recalcSubjectDate(subjectId, date) {
   const { rows } = await db.query(
     `SELECT present
-     FROM student_attendances
+     FROM current_student_attendances
      WHERE subject_id = $1
        AND date = $2`,
     [subjectId, date],
@@ -151,7 +172,7 @@ exports.getAttendanceStats = async (req, res) => {
 
     const { rows } = await db.query(
       `SELECT attendance_percentage, date::text AS date
-       FROM current_subject_attendances
+       FROM current_term_subject_attendances
        WHERE subject_id = $1
        ORDER BY date ASC`,
       [subjectId],
@@ -231,7 +252,7 @@ exports.getAttendanceGraph = async (req, res) => {
 
     const { rows } = await db.query(
       `SELECT attendance_percentage, date::text AS date
-       FROM current_subject_attendances
+       FROM current_term_subject_attendances
        WHERE subject_id = $1
        ORDER BY date ASC`,
       [subjectId],
@@ -302,7 +323,7 @@ exports.getDailyAttendance = async (req, res) => {
             100.0 *
             (
               SELECT COUNT(*)
-              FROM student_attendances spa
+              FROM current_student_attendances spa
               WHERE spa.student_id = s.student_id AND spa.program = s.program AND spa.semester = s.semester
                 AND spa.subject_id = $1
                 AND spa.present = TRUE
@@ -311,7 +332,7 @@ exports.getDailyAttendance = async (req, res) => {
             NULLIF(
               (
                 SELECT COUNT(*)
-                FROM student_attendances spa
+                FROM current_student_attendances spa
                 WHERE spa.student_id = s.student_id AND spa.program = s.program AND spa.semester = s.semester
                   AND spa.subject_id = $1
               ),
@@ -332,7 +353,7 @@ exports.getDailyAttendance = async (req, res) => {
             100.0 *
             (
               SELECT COUNT(*)
-              FROM student_attendances soa
+              FROM current_student_attendances soa
               WHERE soa.student_id = s.student_id AND soa.program = s.program AND soa.semester = s.semester
                 AND soa.present = TRUE
             )
@@ -340,7 +361,7 @@ exports.getDailyAttendance = async (req, res) => {
             NULLIF(
               (
                 SELECT COUNT(*)
-                FROM student_attendances soa
+                FROM current_student_attendances soa
                 WHERE soa.student_id = s.student_id AND soa.program = s.program AND soa.semester = s.semester
               ),
               0
@@ -355,7 +376,7 @@ exports.getDailyAttendance = async (req, res) => {
 
         sa.present
 
-      FROM enrollments e
+      FROM current_term_enrollments e
 
       JOIN students s
         ON s.student_id = e.student_id
@@ -363,13 +384,14 @@ exports.getDailyAttendance = async (req, res) => {
       JOIN users u
         ON u.id = s.student_id
 
-      LEFT JOIN student_attendances sa
+      LEFT JOIN current_student_attendances sa
         ON sa.student_id = s.student_id
         AND sa.subject_id = e.subject_id
         AND sa.date = $2
         AND sa.program = s.program AND sa.semester = s.semester
 
       WHERE e.subject_id = $1
+        AND s.term_revision=(SELECT revision FROM academic_settings)
 
       ORDER BY s.roll_no ASC
       `,
@@ -431,7 +453,7 @@ exports.getFrequentAbsentees = async (req, res) => {
           sa.student_id AS id,
           u.name,
           COUNT(*)::int AS absences
-       FROM student_attendances sa
+       FROM current_student_attendances sa
        JOIN students s
          ON s.student_id = sa.student_id
        JOIN users u
@@ -478,7 +500,7 @@ exports.getStudentAttendanceByDate = async (req, res) => {
     // Subjects joined by the student
     const { rows: joinedSubjects } = await db.query(
       `SELECT subject_id
-        FROM enrollments
+        FROM current_term_enrollments
         WHERE student_id = $1
         ORDER BY subject_id`,
       [studentId],
@@ -490,7 +512,7 @@ exports.getStudentAttendanceByDate = async (req, res) => {
           subject_id,
           present,
           created_at
-       FROM student_attendances
+       FROM current_student_attendances
        WHERE student_id = $1
          AND date = $2
          AND (program, semester) = (SELECT program, semester FROM students WHERE student_id = $1)`,
@@ -574,9 +596,9 @@ exports.markAttendanceByFace = async (req, res) => {
     });
   }
 
-  if (!date) {
+  if (!isDate(date)) {
     return res.status(400).json({
-      error: "date is required (YYYY-MM-DD)",
+      error: "A valid YYYY-MM-DD date is required",
     });
   }
 
@@ -592,6 +614,7 @@ exports.markAttendanceByFace = async (req, res) => {
         error: "Subject not found",
       });
     }
+    await requireAttendanceMonth(db, date);
 
     // ----------------------------------------------------------
     // 2. Load enrolled students + ALL face templates
@@ -603,12 +626,13 @@ exports.markAttendanceByFace = async (req, res) => {
             s.face_registered,
             sfd.sample_index,
             sfd.embedding
-         FROM enrollments e
+         FROM current_term_enrollments e
          JOIN students s
            ON s.student_id = e.student_id
          LEFT JOIN student_face_data sfd
            ON sfd.student_id = s.student_id
          WHERE e.subject_id = $1
+           AND s.term_revision=(SELECT revision FROM academic_settings)
          ORDER BY
            e.student_id,
            sfd.sample_index ASC NULLS LAST`,
@@ -798,9 +822,11 @@ exports.markAttendanceByFace = async (req, res) => {
   } catch (err) {
     console.error("MARK ATTENDANCE BY FACE ERROR:", err);
 
-    return res.status(500).json({
-      error: err.message,
-    });
+    return res
+      .status(err.statusCode || (err.code === "23514" ? 400 : 500))
+      .json({
+        error: err.message,
+      });
   }
 };
 
@@ -808,13 +834,14 @@ const { saveAttendance } = require("../services/attendanceService");
 
 const saveHandler = (complete) => async (req, res, next) => {
   try {
-    const { date, attendance, overrides } = req.body || {};
+    const { date, attendance, overrides, termRevision } = req.body || {};
     const percentage = await saveAttendance({
       subjectId: req.params.subjectId,
       teacherId: req.user.id,
       date,
       records: complete ? attendance : overrides,
       complete,
+      termRevision,
     });
     return res.json({
       message: complete ? "Attendance saved" : "Overrides saved",

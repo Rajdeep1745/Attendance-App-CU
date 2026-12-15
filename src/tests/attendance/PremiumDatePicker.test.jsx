@@ -8,6 +8,22 @@ import "@testing-library/jest-dom";
 import PremiumDatePicker from "../../components/premiumDatePicker/PremiumDatePicker";
 
 afterEach(() => jest.restoreAllMocks());
+test("dates before the semester boundary are disabled in the actual calendar", () => {
+  render(
+    <PremiumDatePicker
+      value="2026-12-15"
+      minDate="2026-12-10"
+      maxDate="2026-12-15"
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "15-12-2026" }));
+  expect(
+    screen.getByRole("button", { name: /December 9th, 2026/ }),
+  ).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: /December 10th, 2026/ }),
+  ).toBeEnabled();
+});
 test("recorded-date popup stays inside the viewport when neither side has enough room", async () => {
   const previousHeight = window.innerHeight;
   Object.defineProperty(window, "innerHeight", {

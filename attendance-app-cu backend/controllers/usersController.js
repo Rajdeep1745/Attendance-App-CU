@@ -81,7 +81,7 @@ exports.getCurrentUser = async (req, res) => {
       const target = await db.query(
         `SELECT COALESCE(
           (SELECT SUM(su.threshold)::numeric / NULLIF(COUNT(*), 0)
-           FROM student_attendances a JOIN subjects su ON su.subject_id = a.subject_id
+           FROM current_student_attendances a JOIN subjects su ON su.subject_id = a.subject_id
            WHERE a.student_id = $1 AND (a.program, a.semester) =
              (SELECT program, semester FROM students WHERE student_id = $1)),
           (SELECT AVG(su.threshold) FROM enrollments e JOIN subjects su ON su.subject_id = e.subject_id

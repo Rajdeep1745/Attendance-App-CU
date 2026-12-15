@@ -37,7 +37,10 @@ test(
     let server;
     try {
       await db.query(
-        fs.readFileSync(path.join(__dirname, "../db/schema.sql"), "utf8"),
+        fs.readFileSync(
+          path.join(__dirname, "fixtures/schema-013.sql"),
+          "utf8",
+        ),
       );
       // Reproduce existing installations: the app owns its tables, while the
       // original enrollment functions are still owned by the DB administrator.
@@ -67,14 +70,8 @@ test(
         async () => {
           const owners =
             await db.query(`SELECT proname, pg_get_userbyid(proowner) AS owner
-          FROM pg_proc WHERE proname IN ('sync_student_enrollments', 'sync_current_student_enrollments', 'sync_current_subject_enrollments')`);
+          FROM pg_proc WHERE proname IN ('sync_current_student_enrollments', 'sync_term_student_enrollments', 'sync_term_subject_enrollments')`);
           assert.notEqual(
-            owners.rows.find(
-              (row) => row.proname === "sync_student_enrollments",
-            ).owner,
-            migrationRole,
-          );
-          assert.equal(
             owners.rows.find(
               (row) => row.proname === "sync_current_student_enrollments",
             ).owner,
@@ -82,7 +79,13 @@ test(
           );
           assert.equal(
             owners.rows.find(
-              (row) => row.proname === "sync_current_subject_enrollments",
+              (row) => row.proname === "sync_term_student_enrollments",
+            ).owner,
+            migrationRole,
+          );
+          assert.equal(
+            owners.rows.find(
+              (row) => row.proname === "sync_term_subject_enrollments",
             ).owner,
             migrationRole,
           );
@@ -130,9 +133,11 @@ test(
         );
         return { status: response.status, data: await response.json() };
       };
-      await db.query("INSERT INTO academic_programmes(program) VALUES ('BCA')");
       await db.query(
-        "INSERT INTO academic_programme_semesters VALUES ('BCA',1),('BCA',2),('BCA',3),('BCA',4)",
+        "INSERT INTO academic_programmes(program,semester_count) VALUES ('BCA',4)",
+      );
+      await db.query(
+        "UPDATE academic_terms SET start_month='2026-01-01' WHERE revision=0",
       );
       for (const id of [
         teacher,
@@ -211,7 +216,7 @@ test(
                 "utf8",
               )
               .trim(),
-            "name,email,roll_no,program,semester",
+            "name,email,roll_no,program,semester,batch_name",
           );
           assert.equal(
             exported.data.students.some((row) =>
@@ -449,7 +454,7 @@ test(
         async () => {
           const result = await request("/admin/progression", {
             method: "PATCH",
-            body: { parity: "even" },
+            body: { parity: "even", start_month: "2026-01" },
           });
           assert.equal(result.data.revision, 1);
           assert.deepEqual(
@@ -778,13 +783,10 @@ test(
         },
       );
       await t.test(
-        "B.Tech cohorts infer admission years and preserve batch membership",
+        "B.Tech students require an existing batch and preserve its membership",
         async () => {
           await db.query(
-            "INSERT INTO academic_programmes(program) VALUES ('B.Tech')",
-          );
-          await db.query(
-            "INSERT INTO academic_programme_semesters SELECT 'B.Tech', generate_series(1,8)",
+            "INSERT INTO academic_programmes(program,semester_count) VALUES ('B.Tech',8)",
           );
           await db.query("UPDATE academic_settings SET academic_year=2026");
           const id = randomUUID();
@@ -793,8 +795,8 @@ test(
             [id, `${id}@example.test`],
           );
           await db.query(
-            "INSERT INTO students(student_id,program,semester) VALUES ($1,'B.Tech',5)",
-            [id],
+            "INSERT INTO students(student_id,program,semester,batch_id) VALUES ($1,'B.Tech',5,$2)",
+            [id, await ensureBatch("B.Tech", 2024)],
           );
           let profile = (
             await db.query(
@@ -834,6 +836,21 @@ test(
             ).rows[0].name,
             "B.Tech 2024-28",
           );
+          const existingBatch = await request("/admin/batches", {
+            method: "POST",
+            body: {
+              program: "B.Tech",
+              start_year: 2025,
+              students: [
+                {
+                  name: "First Batch Student",
+                  email: `${randomUUID()}@example.test`,
+                  roll_no: "first",
+                },
+              ],
+            },
+          });
+          assert.equal(existingBatch.status, 201);
           const imported = await request("/admin/students/import", {
             method: "POST",
             body: {
@@ -846,6 +863,7 @@ test(
                   program: "B.Tech",
                   semester: 3,
                   third_semester_year: "ignored legacy column",
+                  batch_name: existingBatch.data.batch.name,
                 },
               ],
             },
@@ -1017,10 +1035,7 @@ test(
         "batch ending years use two semesters per year and round up partial years",
         async () => {
           await db.query(
-            "INSERT INTO academic_programmes(program) VALUES ('Odd Course')",
-          );
-          await db.query(
-            "INSERT INTO academic_programme_semesters SELECT 'Odd Course', generate_series(1,5)",
+            "INSERT INTO academic_programmes(program,semester_count) VALUES ('Odd Course',5)",
           );
           const batchStart = new Date().getFullYear();
           for (const [program, expectedEnd] of [

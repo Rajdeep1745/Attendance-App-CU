@@ -170,18 +170,13 @@ export default function TeacherDashboard() {
           <p className="text-muted">
             One attendance record per subject per day.
           </p>
-          {students.length ? (
-            <ManualAttendancePanel
-              subjectId={subjectId}
-              students={students}
-              showAlert={showAlert}
-              onSaved={() => load(undefined, true)}
-            />
-          ) : (
-            <p className="text-muted">
-              No students enrolled. Contact your administrator.
-            </p>
-          )}
+          <ManualAttendancePanel
+            key={subjectId}
+            subjectId={subjectId}
+            students={students}
+            showAlert={showAlert}
+            onSaved={() => load(undefined, true)}
+          />
         </div>
       </section>
     </div>

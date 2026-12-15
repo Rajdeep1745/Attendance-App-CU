@@ -43,6 +43,8 @@ const PremiumDatePicker = ({
   value,
   onChange,
   maxDate,
+  minDate,
+  disabled = false,
   recordedDates,
   classDatesLoading,
   classDatesError,
@@ -54,6 +56,7 @@ const PremiumDatePicker = ({
 
   const selectedDate = parseLocalDate(value);
   const maxSelectableDate = parseLocalDate(maxDate) || new Date();
+  const minSelectableDate = parseLocalDate(minDate);
 
   const [isOpen, setIsOpen] = useState(false);
 
@@ -270,6 +273,7 @@ const PremiumDatePicker = ({
     if (!date) {
       return;
     }
+    if (minSelectableDate && date < minSelectableDate) return;
 
     onChange?.(formatLocalDate(date));
 
@@ -277,6 +281,7 @@ const PremiumDatePicker = ({
   };
 
   const handleTodayClick = () => {
+    if (minSelectableDate && maxSelectableDate < minSelectableDate) return;
     onChange?.(formatLocalDate(maxSelectableDate));
 
     setMonth(maxSelectableDate);
@@ -313,9 +318,10 @@ const PremiumDatePicker = ({
               month={month}
               onMonthChange={setMonth}
               onSelect={handleSelect}
-              disabled={{
-                after: maxSelectableDate,
-              }}
+              disabled={[
+                { after: maxSelectableDate },
+                ...(minSelectableDate ? [{ before: minSelectableDate }] : []),
+              ]}
               showOutsideDays
             />
           </div>
@@ -333,6 +339,9 @@ const PremiumDatePicker = ({
               type="button"
               className="premium-date-picker-footer-btn primary"
               onClick={handleTodayClick}
+              disabled={Boolean(
+                minSelectableDate && maxSelectableDate < minSelectableDate,
+              )}
             >
               Today
             </button>
@@ -352,6 +361,7 @@ const PremiumDatePicker = ({
           type="button"
           className={`premium-date-picker-trigger ${isOpen ? "open" : ""}`}
           onClick={handleToggle}
+          disabled={disabled}
           aria-expanded={isOpen}
           aria-haspopup="dialog"
         >

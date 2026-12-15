@@ -85,7 +85,9 @@ export default function AdminBatches({ dashboard = false }) {
   const uploadVersion = useRef(0);
 
   const load = useCallback(async () => {
-    setData(await adminRequest("progression"));
+    const result = await adminRequest("progression");
+    setData(result);
+    return result;
   }, []);
   useEffect(() => {
     load().catch((e) => reportError(e.message));
@@ -124,15 +126,16 @@ export default function AdminBatches({ dashboard = false }) {
     return () => controller.abort();
   }, [modal, reportError]);
 
-  const run = async (action) => {
+  const run = async (action, afterSuccess) => {
     if (locked.current) return;
     locked.current = true;
     setBusy(true);
     setError("");
     try {
-      await action();
-      await load();
+      const result = await action();
+      const refreshed = await load();
       setModal(null);
+      afterSuccess?.(result, refreshed);
     } catch (e) {
       reportError(e.message);
     } finally {
@@ -175,13 +178,23 @@ export default function AdminBatches({ dashboard = false }) {
     (sum, batch) => sum + Number(batch.final_students || 0),
     0,
   );
-  const openCycle = () => {
+  const openCycle = (settings = data.settings, boundaryOnly = false) => {
     setForm({
-      parity: data.settings.parity || "",
-      academic_year: String(data.settings.academic_year),
+      parity: settings.parity || "",
+      academic_year: String(settings.academic_year),
+      start_month: settings.start_month || "",
+      revision: settings.revision,
     });
-    open({ kind: "cycle" });
+    open({ kind: "cycle", boundaryOnly });
   };
+  const initialCycle = !data?.settings.parity;
+  const cycleChanged =
+    form.parity !== data?.settings.parity ||
+    Number(form.academic_year) !== data?.settings.academic_year;
+  const requireStartMonth = initialCycle || !cycleChanged;
+  const startMonth = cycleChanged
+    ? form.new_start_month || ""
+    : form.start_month || "";
   const openEdit = (batch) => {
     setForm({
       start_year: String(batch.start_year),
@@ -201,7 +214,7 @@ export default function AdminBatches({ dashboard = false }) {
           <p className="tw-mb-0 tw-mt-2 tw-text-sm tw-leading-6 tw-text-neutral-500">
             {dashboard
               ? "Manage the academic cycle and advance eligible students."
-              : "Automatically organised cohorts, with clear control over semester progression."}
+              : "Create a batch with its first students, then manage semester progression."}
           </p>
         </div>
         {dashboard ? (
@@ -268,13 +281,19 @@ export default function AdminBatches({ dashboard = false }) {
                   {eligible} {eligible === 1 ? "student is" : "students are"}{" "}
                   eligible to move into this cycle.
                 </p>
+                {data.settings.start_month && (
+                  <p className="tw-mb-0 tw-mt-2 tw-text-sm tw-text-neutral-600">
+                    Attendance starts {data.settings.start_month}. Earlier dates
+                    are excluded.
+                  </p>
+                )}
               </div>
             </div>
             <div className="tw-flex tw-flex-wrap tw-gap-3">
               <button
                 className={secondaryButton}
                 disabled={busy}
-                onClick={openCycle}
+                onClick={() => openCycle()}
               >
                 Change cycle
               </button>
@@ -285,8 +304,32 @@ export default function AdminBatches({ dashboard = false }) {
               >
                 Upgrade students <ArrowUpRight size={16} aria-hidden="true" />
               </button>
+              {data.settings.parity && (
+                <button
+                  className={secondaryButton}
+                  disabled={busy}
+                  onClick={() => openCycle(data.settings, true)}
+                >
+                  {data.settings.start_month
+                    ? "Edit start month"
+                    : "Set start month"}
+                </button>
+              )}
             </div>
           </div>
+          {data.settings.parity &&
+            (data.settings.requires_upgrade || !data.settings.start_month) && (
+              <div
+                role="status"
+                className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-3 tw-rounded-xl tw-border tw-border-solid tw-border-amber-200 tw-bg-amber-50 tw-p-4 tw-text-sm tw-leading-6 tw-text-amber-900"
+              >
+                <span>
+                  {data.settings.requires_upgrade
+                    ? "Attendance is paused until students are upgraded. You can set or edit the semester start month at any time."
+                    : "Attendance is paused until the semester start month is saved."}
+                </span>
+              </div>
+            )}
           {!dashboard && (
             <div className="tw-overflow-hidden tw-rounded-2xl tw-border tw-border-solid tw-border-neutral-200 tw-bg-white">
               <div className="tw-flex tw-flex-wrap tw-items-center tw-justify-between tw-gap-4 tw-border-0 tw-border-b tw-border-solid tw-border-neutral-100 tw-p-5">
@@ -345,7 +388,7 @@ export default function AdminBatches({ dashboard = false }) {
                   <p className="tw-mx-auto tw-max-w-md tw-text-sm tw-leading-6 tw-text-neutral-500">
                     {batches.length
                       ? "Try a different name or programme filter."
-                      : "Add or import students in Students. Their programme, semester and academic year will automatically determine their batch."}
+                      : "Create a batch here with its first students. Later uploads in Students must reference an existing batch."}
                   </p>
                   {!batches.length && (
                     <Link className={secondaryButton} to="/admin/students">
@@ -427,7 +470,11 @@ export default function AdminBatches({ dashboard = false }) {
       <AdminModal
         open={modal?.kind === "cycle"}
         title="Change academic cycle"
-        subtitle="Select the incoming semester cycle. Teacher subjects follow this setting."
+        subtitle={
+          modal?.boundaryOnly
+            ? "Set the first month for attendance in this semester."
+            : "Select the incoming semester cycle. Teacher subjects follow this setting."
+        }
         onClose={close}
         busy={busy}
         footer={
@@ -439,9 +486,13 @@ export default function AdminBatches({ dashboard = false }) {
               form="academic-cycle-form"
               type="submit"
               className={primaryButton}
-              disabled={busy}
+              disabled={busy || (requireStartMonth && !startMonth)}
             >
-              {busy ? "Saving…" : "Save cycle"}
+              {busy
+                ? "Saving…"
+                : modal?.boundaryOnly
+                  ? "Save start month"
+                  : "Save cycle"}
             </button>
           </>
         }
@@ -452,11 +503,19 @@ export default function AdminBatches({ dashboard = false }) {
           onSubmit={(e) => {
             e.preventDefault();
             run(async () => {
-              await adminRequest("progression", "PATCH", {
+              const settings = await adminRequest("progression", "PATCH", {
                 parity: form.parity,
                 academic_year: Number(form.academic_year),
+                revision: form.revision,
+                ...(startMonth ? { start_month: startMonth } : {}),
               });
-              reportSuccess("Academic cycle updated.");
+              reportSuccess(
+                modal?.boundaryOnly
+                  ? settings.requires_upgrade
+                    ? "Semester start month saved. Upgrade students to enable attendance."
+                    : "Semester start month saved. Attendance is enabled."
+                  : "Academic cycle updated.",
+              );
             });
           }}
         >
@@ -469,6 +528,7 @@ export default function AdminBatches({ dashboard = false }) {
               max="2199"
               className={inputField}
               value={form.academic_year || ""}
+              disabled={busy || modal?.boundaryOnly}
               onChange={(e) =>
                 setForm({ ...form, academic_year: e.target.value })
               }
@@ -480,6 +540,7 @@ export default function AdminBatches({ dashboard = false }) {
               required
               className={inputField}
               value={form.parity || ""}
+              disabled={busy || modal?.boundaryOnly}
               onChange={(e) => setForm({ ...form, parity: e.target.value })}
             >
               <option value="" disabled>
@@ -489,11 +550,47 @@ export default function AdminBatches({ dashboard = false }) {
               <option value="even">Even semesters</option>
             </select>
           </label>
-          <p className="tw-rounded-xl tw-bg-neutral-50 tw-p-4 tw-text-sm tw-leading-6 tw-text-neutral-600">
-            The academic year runs from July through June. New students are
-            assigned automatically using this year and their current semester.
-            Stored cohort years remain stable when students advance.
-          </p>
+          <div className="tw-flex tw-flex-col tw-gap-2 tw-text-sm tw-font-medium">
+            <label htmlFor="semester-start-month">
+              Semester start month
+              {requireStartMonth ? " (required)" : " (optional)"}
+            </label>
+            <input
+              id="semester-start-month"
+              required={requireStartMonth}
+              type="month"
+              min="1900-01"
+              max="2200-12"
+              className={inputField}
+              value={startMonth}
+              disabled={busy}
+              aria-describedby="semester-start-month-help"
+              onChange={(event) =>
+                setForm({
+                  ...form,
+                  [cycleChanged ? "new_start_month" : "start_month"]:
+                    event.target.value,
+                })
+              }
+            />
+            <p
+              id="semester-start-month-help"
+              className="tw-text-xs tw-font-normal tw-leading-5 tw-text-neutral-500"
+            >
+              Attendance starts on the first day of this month for every subject
+              in the selected semester cycle. Earlier dates cannot be recorded
+              or counted. You can edit this month later without upgrading
+              students.
+              {cycleChanged &&
+                !initialCycle &&
+                " Set it now or leave it blank to choose after upgrading. Attendance stays paused while an upgrade or start month is pending."}
+            </p>
+          </div>
+          {error && (
+            <p role="alert" className="tw-m-0 tw-text-sm tw-text-red-700">
+              {error}
+            </p>
+          )}
         </form>
       </AdminModal>
 
@@ -513,7 +610,11 @@ export default function AdminBatches({ dashboard = false }) {
               type="submit"
               form="batch-add-form"
               disabled={
-                busy || !form.rows?.length || !form.program || !form.start_year
+                busy ||
+                !form.rows?.length ||
+                !form.program ||
+                !form.start_year ||
+                !data?.settings.parity
               }
             >
               {busy ? "Creating..." : "Create batch"}
@@ -587,12 +688,11 @@ export default function AdminBatches({ dashboard = false }) {
           {form.start_year && (
             <p className="tw-m-0 tw-text-sm tw-text-neutral-600">
               Semester assigned:{" "}
-              {((data?.current_year || new Date().getFullYear()) -
+              {((data?.settings.academic_year || new Date().getFullYear()) -
                 Number(form.start_year)) *
                 2 +
-                1}{" "}
-              (odd semester, based on{" "}
-              {data?.current_year || new Date().getFullYear()}).
+                (data?.settings.parity === "even" ? 2 : 1)}{" "}
+              (based on the selected academic cycle).
             </p>
           )}
           <div className="tw-rounded-xl tw-border tw-border-dashed tw-border-neutral-300 tw-bg-neutral-50 tw-p-5">
@@ -848,15 +948,22 @@ export default function AdminBatches({ dashboard = false }) {
               className={primaryButton}
               disabled={busy || !upgradeCount}
               onClick={() =>
-                run(async () => {
-                  const result = await adminRequest("upgrade", "POST", {
-                    batchId: modal.batch?.id || null,
-                    revision: data.settings.revision,
-                  });
-                  reportSuccess(
-                    `${result.upgraded} students upgraded; ${result.passed} marked passed.`,
-                  );
-                })
+                run(
+                  async () => {
+                    const result = await adminRequest("upgrade", "POST", {
+                      batchId: modal.batch?.id || null,
+                      revision: data.settings.revision,
+                    });
+                    reportSuccess(
+                      `${result.upgraded} students upgraded; ${result.passed} marked passed.`,
+                    );
+                    return result;
+                  },
+                  (result, refreshed) => {
+                    if (result.upgraded > 0 || result.passed > 0)
+                      openCycle(refreshed.settings, true);
+                  },
+                )
               }
             >
               {busy ? "Upgrading…" : "Archive and upgrade"}

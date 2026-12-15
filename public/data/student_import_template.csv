@@ -1,2 +1,2 @@
-﻿name,email,department,institution,roll_no,program,semester
-Example Student,student@example.com,Computer Science,University,STU001,B.Tech,1
+﻿name,email,department,institution,roll_no,program,semester,batch_name
+Example Student,student@example.com,Computer Science,University,STU001,B.Tech,1,B.Tech 2026-30

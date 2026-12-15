@@ -14,7 +14,15 @@ const {
   markAttendanceByFace,
   overrideAttendance,
   markManualAttendance,
+  getAttendanceRules,
 } = require("../controllers/attendanceController");
+
+router.get(
+  "/:subjectId/rules",
+  authMiddleware,
+  roleMiddleware("teacher"),
+  getAttendanceRules,
+);
 
 // Attendance statistics
 router.get(

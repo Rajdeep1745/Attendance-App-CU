@@ -14,7 +14,7 @@ const formatJoinedOn = (value) => {
 const ensureStudentSubjectAccess = async (subjectId, userId) => {
   const result = await db.query(
     `SELECT 1
-     FROM enrollments
+     FROM current_term_enrollments
      WHERE subject_id = $1
        AND student_id = $2
      LIMIT 1`,
@@ -57,7 +57,7 @@ const getStudentSubjectAttendance = async (studentId, subjectId) => {
         COUNT(*) FILTER (
           WHERE present = true
         )::int AS attended_classes
-     FROM student_attendances
+     FROM current_student_attendances
      WHERE student_id = $1
        AND subject_id = $2
        AND (program, semester) = (SELECT program, semester FROM students WHERE student_id = $1)`,
@@ -85,7 +85,7 @@ const getStudentSubjectAttendance = async (studentId, subjectId) => {
 const getSubjectAverageAttendance = async (subjectId) => {
   const { rows } = await db.query(
     `SELECT attendance_percentage
-     FROM current_subject_attendances
+     FROM current_term_subject_attendances
      WHERE subject_id = $1`,
     [subjectId],
   );
@@ -207,7 +207,7 @@ exports.getStudentSubjects = async (req, res) => {
           s.threshold,
           s.total_students,
           u.name AS teacher_name
-      FROM enrollments e
+      FROM current_term_enrollments e
       JOIN subjects s
           ON s.subject_id = e.subject_id
       LEFT JOIN teachers t
@@ -265,7 +265,7 @@ exports.getStudentSubjectOverview = async (req, res) => {
           s.threshold,
           s.total_students,
           u.name AS teacher_name
-       FROM enrollments e
+       FROM current_term_enrollments e
        JOIN subjects s
          ON s.subject_id = e.subject_id
       LEFT JOIN teachers t
@@ -421,9 +421,9 @@ exports.getStudentSubjectReports = async (req, res) => {
               ELSE 'Attendance not recorded'
             END AS status
 
-          FROM current_subject_attendances sa
+          FROM current_term_subject_attendances sa
 
-          JOIN student_attendances sta
+          JOIN current_student_attendances sta
             ON sta.student_id = $2
            AND sta.subject_id = sa.subject_id
            AND sta.date = sa.date

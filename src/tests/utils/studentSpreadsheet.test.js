@@ -6,7 +6,7 @@ import {
 
 test("shared student CSV accepts Excel BOM, quoted commas, multiline values", () => {
   const rows = parseCsv(
-    '\uFEFFname,email,department,institution,roll_no,program,semester\r\n"Student, One",student@example.test,CSE,"College\nCampus",001,B.Tech,3',
+    '\uFEFFname,email,department,institution,roll_no,program,semester,batch_name\r\n"Student, One",student@example.test,CSE,"College\nCampus",001,B.Tech,3,B.Tech 2024-28',
   );
   expect(rows).toEqual([
     {
@@ -17,6 +17,7 @@ test("shared student CSV accepts Excel BOM, quoted commas, multiline values", ()
       roll_no: "001",
       program: "B.Tech",
       semester: "3",
+      batch_name: "B.Tech 2024-28",
     },
   ]);
 });
@@ -30,6 +31,14 @@ test("shared CSV parser rejects malformed quotes and missing template columns", 
   );
 });
 
+test("student imports require batch data while batch creation keeps the identity-only template", () => {
+  expect(() =>
+    parseCsv(
+      "name,email,roll_no,program,semester\nStudent,student@example.test,1,CSE,2",
+    ),
+  ).toThrow("batch_name");
+});
+
 test("student spreadsheet schema excludes the retired year field and ignores it in older files", () => {
   expect(spreadsheetColumns).toEqual([
     "name",
@@ -39,9 +48,10 @@ test("student spreadsheet schema excludes the retired year field and ignores it 
     "roll_no",
     "program",
     "semester",
+    "batch_name",
   ]);
   const rows = parseCsv(
-    "name,email,department,institution,roll_no,program,semester,third_semester_year\nStudent,one@example.test,CSE,College,001,B.Tech,3,invalid",
+    "name,email,department,institution,roll_no,program,semester,batch_name,third_semester_year\nStudent,one@example.test,CSE,College,001,B.Tech,3,B.Tech 2024-28,invalid",
   );
   expect(rows[0]).not.toHaveProperty("third_semester_year");
   expect(rows[0].semester).toBe("3");

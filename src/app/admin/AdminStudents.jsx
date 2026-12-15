@@ -14,6 +14,7 @@ import "./Admin.css";
 const AdminStudents = () => {
   const [students, setStudents] = useState([]);
   const [academicProgrammes, setAcademicProgrammes] = useState([]);
+  const [batches, setBatches] = useState([]);
 
   const [loading, setLoading] = useState(true);
 
@@ -34,6 +35,7 @@ const AdminStudents = () => {
     roll_no: "",
     program: "",
     semester: "",
+    batch_name: "",
   });
   const [studentPendingDelete, setStudentPendingDelete] = useState(null);
   const [deletingStudent, setDeletingStudent] = useState(false);
@@ -97,7 +99,17 @@ const AdminStudents = () => {
         }),
       )
       .catch((error) => showAlert("Error", error.message, "danger"));
-  }, [loadStudents, showAlert]);
+    fetch(`${process.env.REACT_APP_BACKEND_URL}api/admin/progression`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok)
+          throw new Error(data.error || "Failed to load batches");
+        setBatches(data.batches || []);
+      })
+      .catch((error) => showAlert("Error", error.message, "danger"));
+  }, [loadStudents, showAlert, adminToken]);
 
   // =======================================================
   // FILTER OPTIONS
@@ -148,6 +160,7 @@ const AdminStudents = () => {
       program: student.program,
 
       semester: String(student.semester),
+      batch_id: student.batch_id || "",
     });
   };
 
@@ -167,6 +180,7 @@ const AdminStudents = () => {
       ...(name === "program"
         ? {
             semester: "",
+            batch_id: "",
           }
         : {}),
     }));
@@ -201,6 +215,9 @@ const AdminStudents = () => {
             program: editingStudent.program,
 
             semester: Number(editingStudent.semester),
+            ...(editingStudent.batch_id
+              ? { batch_id: editingStudent.batch_id }
+              : {}),
           }),
         },
       );
@@ -224,6 +241,9 @@ const AdminStudents = () => {
                 semester: data.student.semester,
 
                 batch_id: data.student.batch_id,
+                batch_name:
+                  batches.find((batch) => batch.id === data.student.batch_id)
+                    ?.name || student.batch_name,
               }
             : student,
         ),
@@ -273,6 +293,7 @@ const AdminStudents = () => {
         roll_no: "",
         program: "",
         semester: "",
+        batch_name: "",
       });
       await loadStudents();
       showAlert(
@@ -347,6 +368,7 @@ const AdminStudents = () => {
       student.roll_no,
       student.program,
       student.semester,
+      student.batch_name,
     ]);
     downloadCsv("students_export.csv", [spreadsheetColumns, ...rows]);
   };
@@ -522,8 +544,8 @@ const AdminStudents = () => {
         <div className="admin-spreadsheet-copy">
           <strong>Bulk student management</strong>
           <span>
-            Download a template, import student records, or export the current
-            list.
+            Create the first students in Batches. Add or import further students
+            using an existing batch name.
           </span>
         </div>
         <div className="admin-spreadsheet-actions">
@@ -531,6 +553,7 @@ const AdminStudents = () => {
             type="button"
             className="admin-primary-button"
             onClick={() => setAddingStudent(true)}
+            disabled={!batches.some((batch) => batch.active_students > 0)}
           >
             + Add student
           </button>
@@ -563,6 +586,15 @@ const AdminStudents = () => {
           </button>
         </div>
       </div>
+      {batches.length === 0 && !loading && (
+        <p className="tw-rounded-xl tw-bg-neutral-50 tw-p-4 tw-text-sm tw-text-neutral-600">
+          Create a batch and its first students in{" "}
+          <a href="/admin/batches" className="tw-font-semibold tw-underline">
+            Batches
+          </a>{" "}
+          before adding students here.
+        </p>
+      )}
 
       {importMessage && (
         <div className="admin-import-result">
@@ -990,6 +1022,7 @@ const AdminStudents = () => {
                       ...p,
                       program: e.target.value,
                       semester: "",
+                      batch_name: "",
                     }))
                   }
                 >
@@ -1002,17 +1035,49 @@ const AdminStudents = () => {
                 </select>
               </label>
               <label>
+                Existing batch (required)
+                <select
+                  required
+                  value={newStudent.batch_name}
+                  disabled={!newStudent.program}
+                  onChange={(event) =>
+                    setNewStudent((previous) => ({
+                      ...previous,
+                      batch_name: event.target.value,
+                      semester: "",
+                    }))
+                  }
+                >
+                  <option value="">Select an existing batch</option>
+                  {batches
+                    .filter(
+                      (batch) =>
+                        batch.program === newStudent.program &&
+                        batch.active_students > 0,
+                    )
+                    .map((batch) => (
+                      <option key={batch.id} value={batch.name}>
+                        {batch.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
                 Semester
                 <select
                   required
                   value={newStudent.semester}
-                  disabled={!newStudent.program}
+                  disabled={!newStudent.batch_name}
                   onChange={(e) =>
                     setNewStudent((p) => ({ ...p, semester: e.target.value }))
                   }
                 >
                   <option value="">Select semester</option>
-                  {semestersForProgram(newStudent.program).map((semester) => (
+                  {(
+                    batches.find(
+                      (batch) => batch.name === newStudent.batch_name,
+                    )?.semesters || []
+                  ).map((semester) => (
                     <option key={semester} value={semester}>
                       {semester}
                     </option>
@@ -1129,6 +1194,26 @@ const AdminStudents = () => {
               </div>
 
               <div className="admin-form-field">
+                <label htmlFor="edit-student-batch">Existing batch</label>
+                <select
+                  id="edit-student-batch"
+                  name="batch_id"
+                  value={editingStudent.batch_id}
+                  onChange={handleEditChange}
+                  disabled={saving}
+                >
+                  <option value="">Select an existing batch</option>
+                  {batches
+                    .filter((batch) => batch.program === editingStudent.program)
+                    .map((batch) => (
+                      <option key={batch.id} value={batch.id}>
+                        {batch.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="admin-form-field">
                 <label>Semester</label>
 
                 <select
@@ -1164,7 +1249,10 @@ const AdminStudents = () => {
                 className="admin-primary-button"
                 onClick={handleSave}
                 disabled={
-                  saving || !editingStudent.program || !editingStudent.semester
+                  saving ||
+                  !editingStudent.program ||
+                  !editingStudent.semester ||
+                  !editingStudent.batch_id
                 }
               >
                 {saving ? "Saving..." : "Save Changes"}

@@ -14,7 +14,7 @@ const ensureSubjectExists = async (subjectId) => {
 const ensureStudentSubjectAccess = async (subjectId, studentId) => {
   const result = await db.query(
     `SELECT 1
-     FROM enrollments
+     FROM current_term_enrollments
      WHERE subject_id = $1
        AND student_id = $2
      LIMIT 1`,
@@ -107,7 +107,7 @@ exports.getStudentsBySubject = async (req, res) => {
           0
         ) AS subject_attendance
 
-      FROM enrollments e
+      FROM current_term_enrollments e
 
       JOIN students s
         ON e.student_id = s.student_id
@@ -124,12 +124,13 @@ exports.getStudentsBySubject = async (req, res) => {
       LEFT JOIN users tu
         ON t.teacher_id = tu.id
 
-      LEFT JOIN student_attendances sa
+      LEFT JOIN current_student_attendances sa
         ON sa.student_id = s.student_id
         AND sa.subject_id = e.subject_id
         AND sa.program = s.program AND sa.semester = s.semester
 
       WHERE e.subject_id = $1
+        AND s.term_revision=(SELECT revision FROM academic_settings)
 
       GROUP BY
         s.student_id,

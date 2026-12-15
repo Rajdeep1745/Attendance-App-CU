@@ -1,9 +1,15 @@
 const db = require("../config/db");
 const { fail, isUuid } = require("../utils/validation");
 const { saveTeachingTeam } = require("../services/teachingTeamService");
+const {
+  parseStartMonth,
+  refreshCurrentAttendance,
+} = require("../services/academicTermService");
 
 exports.getState = async (_req, res) => {
-  const settings = await db.query("SELECT * FROM academic_settings");
+  const settings =
+    await db.query(`SELECT a.*, t.requires_upgrade, TO_CHAR(t.start_month, 'YYYY-MM') AS start_month
+    FROM academic_settings a JOIN academic_terms t ON t.revision = a.revision`);
   const batches = await db.query(`SELECT b.*, course.max_semester,
     COUNT(s.student_id)::int AS students,
     COUNT(s.student_id) FILTER (WHERE s.status = 'active')::int AS active_students,
@@ -36,7 +42,7 @@ exports.getState = async (_req, res) => {
 };
 
 exports.setParity = async (req, res) => {
-  const { parity, academic_year } = req.body;
+  const { parity, academic_year, start_month, revision } = req.body;
   if (!["even", "odd"].includes(parity)) fail("Choose even or odd semesters");
   if (
     academic_year !== undefined &&
@@ -45,13 +51,78 @@ exports.setParity = async (req, res) => {
       academic_year > 2199)
   )
     fail("Enter a valid academic starting year");
-  const result = await db.query(
-    `UPDATE academic_settings SET parity = $1,
-    revision = revision + CASE WHEN parity IS DISTINCT FROM $1 OR academic_year <> COALESCE($2, academic_year) THEN 1 ELSE 0 END,
-    academic_year = COALESCE($2, academic_year) RETURNING *`,
-    [parity, academic_year ?? null],
-  );
-  res.json(result.rows[0]);
+  const startDate =
+    start_month === undefined ? null : parseStartMonth(start_month);
+  const client = await db.pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      "SELECT subject_id FROM subjects ORDER BY subject_id FOR UPDATE",
+    );
+    const {
+      rows: [previous],
+    } = await client.query("SELECT * FROM academic_settings FOR UPDATE");
+    if (revision !== undefined && revision !== previous.revision)
+      fail("Academic cycle changed. Refresh and try again.", 409);
+    const year = academic_year ?? previous.academic_year;
+    const changed =
+      previous.parity !== parity || previous.academic_year !== year;
+    if (!previous.parity && !startDate)
+      fail("Choose the first semester start month before saving the cycle.");
+    const nextRevision = previous.revision + (changed ? 1 : 0);
+    if (changed) {
+      const outgoing = await client.query(
+        `SELECT 1 FROM students WHERE status='active'
+        AND semester % 2 <> CASE $1 WHEN 'even' THEN 0 ELSE 1 END LIMIT 1`,
+        [parity],
+      );
+      await client.query(
+        "INSERT INTO academic_terms(revision, academic_year, parity, start_month, requires_upgrade) VALUES ($1,$2,$3,$4,$5)",
+        [
+          nextRevision,
+          year,
+          parity,
+          startDate,
+          Boolean(previous.parity && outgoing.rowCount),
+        ],
+      );
+      await client.query(
+        "UPDATE academic_settings SET parity=$1, academic_year=$2, revision=$3",
+        [parity, year, nextRevision],
+      );
+      if (!previous.parity) {
+        // Adopt existing installations' current attendance only during initial setup.
+        await client.query(
+          `UPDATE student_attendances a SET term_revision=$1 FROM students s
+          WHERE a.student_id=s.student_id AND a.term_revision=$2
+            AND a.program=s.program AND a.semester=s.semester
+            AND s.semester % 2 = CASE $3 WHEN 'even' THEN 0 ELSE 1 END`,
+          [nextRevision, previous.revision, parity],
+        );
+        await client.query(
+          `UPDATE students SET term_revision=$1 WHERE status='active'
+          AND semester % 2 = CASE $2 WHEN 'even' THEN 0 ELSE 1 END`,
+          [nextRevision, parity],
+        );
+      }
+    } else if (startDate) {
+      await client.query(
+        "UPDATE academic_terms SET start_month=$2 WHERE revision=$1",
+        [nextRevision, startDate],
+      );
+    }
+    await refreshCurrentAttendance(client);
+    const result =
+      await client.query(`SELECT a.*, t.requires_upgrade, TO_CHAR(t.start_month, 'YYYY-MM') AS start_month
+      FROM academic_settings a JOIN academic_terms t ON t.revision=a.revision`);
+    await client.query("COMMIT");
+    res.json(result.rows[0]);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 };
 
 exports.getBatch = async (req, res) => {
@@ -92,7 +163,16 @@ exports.createBatch = async (req, res) => {
       [program],
     );
     if (!course?.years) fail("Choose a configured programme for the batch.");
-    const semester = (new Date().getFullYear() - start_year) * 2 + 1;
+    const {
+      rows: [cycle],
+    } = await client.query("SELECT * FROM academic_settings FOR SHARE");
+    if (!cycle.parity)
+      fail(
+        "Set the academic cycle and start month on the dashboard before creating a batch.",
+      );
+    const semester =
+      (cycle.academic_year - start_year) * 2 +
+      (cycle.parity === "even" ? 2 : 1);
     if (semester < 1 || semester > course.max_semester)
       fail(
         "The starting year must place this batch in a current programme semester.",
@@ -281,10 +361,16 @@ exports.upgrade = async (req, res) => {
           SELECT $1, su.program, su.semester, su.subject_id, su.name, COUNT(a.id)::int,
             COUNT(a.id) FILTER (WHERE a.present)::int
           FROM subjects su LEFT JOIN student_attendances a ON a.subject_id = su.subject_id AND a.student_id = $1
-            AND a.program = $2 AND a.semester = $3
+            AND a.program = $2 AND a.semester = $3 AND a.term_revision = $4
+            AND a.date >= COALESCE((SELECT start_month FROM academic_terms WHERE revision=$4), '-infinity'::date)
           WHERE su.program = $2 AND su.semester = $3
           GROUP BY su.subject_id, su.name`,
-          [student.student_id, student.program, student.semester],
+          [
+            student.student_id,
+            student.program,
+            student.semester,
+            student.term_revision,
+          ],
         );
         if (!student.next_semester) {
           // Refresh retained earlier semesters before removing dated records at graduation.
@@ -295,6 +381,7 @@ exports.upgrade = async (req, res) => {
               COUNT(*)::int, COUNT(*) FILTER (WHERE a.present)::int
             FROM student_attendances a JOIN subjects su ON su.subject_id = a.subject_id
             WHERE a.student_id = $1 AND (a.program <> $2 OR a.semester <> $3)
+              AND a.date >= COALESCE((SELECT start_month FROM academic_terms WHERE revision=a.term_revision), '-infinity'::date)
             GROUP BY a.student_id, a.program, a.semester, a.subject_id, su.name
             ON CONFLICT (student_id, program, semester, subject_id) DO UPDATE SET
               total_classes = EXCLUDED.total_classes, attended_classes = EXCLUDED.attended_classes`,
@@ -308,12 +395,18 @@ exports.upgrade = async (req, res) => {
         await client.query(
           `UPDATE students SET semester = COALESCE($2, semester),
           status = CASE WHEN $2::integer IS NULL THEN 'passed' ELSE 'active' END,
-          attendance_percentage = 0, last_upgrade_revision = $3 WHERE student_id = $1`,
+          attendance_percentage = 0, last_upgrade_revision = $3, term_revision = $3 WHERE student_id = $1`,
           [student.student_id, student.next_semester, revision],
         );
         if (student.next_semester) upgraded++;
         else passed++;
       }
+    }
+    if (upgraded || passed) {
+      await client.query(
+        "UPDATE academic_terms SET requires_upgrade=false WHERE revision=$1",
+        [revision],
+      );
     }
     // Old session dates must not leak into a new cohort's subject reports.
     await client.query(`DELETE FROM subject_attendances sa WHERE NOT EXISTS

@@ -1,5 +1,6 @@
 const db = require("../config/db");
 const { fail, isDate, isUuid } = require("../utils/validation");
+const { requireAttendanceMonth } = require("./academicTermService");
 
 async function refreshAttendanceSummaries(client, subjectId, date, studentIds) {
   await client.query(
@@ -16,7 +17,7 @@ async function refreshAttendanceSummaries(client, subjectId, date, studentIds) {
   await client.query(
     `UPDATE students s SET attendance_percentage = (
        SELECT COALESCE(ROUND(100.0 * COUNT(*) FILTER (WHERE a.present) / NULLIF(COUNT(*), 0), 1), 0)
-       FROM student_attendances a WHERE a.student_id = s.student_id
+       FROM current_student_attendances a WHERE a.student_id = s.student_id
          AND a.program = s.program AND a.semester = s.semester
      ) WHERE s.student_id = ANY($1::uuid[])`,
     [studentIds],
@@ -29,6 +30,7 @@ async function saveAttendance({
   date,
   records,
   complete,
+  termRevision,
 }) {
   if (typeof subjectId !== "string" || !subjectId.trim())
     fail("Subject ID is required");
@@ -62,9 +64,16 @@ async function saveAttendance({
       [subjectId, teacherId],
     );
     if (!subject.rowCount) fail("Subject not found", 404);
+    const term = await requireAttendanceMonth(client, date);
+    if (termRevision !== undefined && termRevision !== term.revision)
+      fail(
+        "The academic cycle changed. This draft belongs to an earlier semester.",
+        409,
+      );
     const enrolled = await client.query(
       `SELECT s.student_id FROM students s JOIN enrollments e ON e.student_id = s.student_id
-       WHERE e.subject_id = $1 ORDER BY s.student_id FOR UPDATE OF s`,
+       WHERE e.subject_id = $1 AND s.term_revision=(SELECT revision FROM academic_settings)
+       ORDER BY s.student_id FOR UPDATE OF s`,
       [subjectId],
     );
     const enrolledIds = new Set(enrolled.rows.map((row) => row.student_id));
@@ -82,13 +91,14 @@ async function saveAttendance({
     );
     await refreshAttendanceSummaries(client, subjectId, date, [...ids]);
     const result = await client.query(
-      "SELECT attendance_percentage FROM current_subject_attendances WHERE subject_id = $1 AND date = $2",
+      "SELECT attendance_percentage FROM current_term_subject_attendances WHERE subject_id = $1 AND date = $2",
       [subjectId, date],
     );
     await client.query("COMMIT");
     return Number(result.rows[0].attendance_percentage);
   } catch (error) {
     await client.query("ROLLBACK");
+    if (error.code === "23514") fail(error.message);
     throw error;
   } finally {
     client.release();
@@ -97,7 +107,9 @@ async function saveAttendance({
 
 async function refreshAfterStudentDeletion(client) {
   await client.query(`UPDATE subjects s SET total_students = (
-    SELECT COUNT(*) FROM enrollments e WHERE e.subject_id = s.subject_id
+    SELECT COUNT(*) FROM enrollments e JOIN students st ON st.student_id=e.student_id
+    WHERE e.subject_id = s.subject_id AND st.status='active'
+      AND st.term_revision=(SELECT revision FROM academic_settings)
   )`);
   await client.query(`UPDATE subject_attendances summary SET
     presences = (SELECT COUNT(*) FROM student_attendances a

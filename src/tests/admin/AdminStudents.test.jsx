@@ -13,6 +13,8 @@ test("editing student academic details does not expose or submit the cohort anch
     roll_no: "001",
     program: "B.Tech",
     semester: 3,
+    batch_id: "batch-1",
+    batch_name: "B.Tech 2024-28",
   };
   let saved;
   global.fetch = jest.fn(async (url, options) => {
@@ -32,7 +34,19 @@ test("editing student academic details does not expose or submit the cohort anch
                 { program: "B.Tech", semesters: [1, 2, 3, 4, 5, 6, 7, 8] },
               ],
             }
-          : { students: [student] },
+          : url.endsWith("progression")
+            ? {
+                batches: [
+                  {
+                    id: "batch-1",
+                    name: "B.Tech 2024-28",
+                    program: "B.Tech",
+                    semesters: [3],
+                    active_students: 1,
+                  },
+                ],
+              }
+            : { students: [student] },
     };
   });
   render(
@@ -47,7 +61,12 @@ test("editing student academic details does not expose or submit the cohort anch
   expect(screen.queryByText(/Third.semester year/i)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
   await waitFor(() =>
-    expect(saved).toEqual({ roll_no: "001", program: "B.Tech", semester: 3 }),
+    expect(saved).toEqual({
+      roll_no: "001",
+      program: "B.Tech",
+      semester: 3,
+      batch_id: "batch-1",
+    }),
   );
   await waitFor(() =>
     expect(
@@ -56,7 +75,7 @@ test("editing student academic details does not expose or submit the cohort anch
   );
 });
 
-test("student export downloads seven aligned columns without the retired year", async () => {
+test("student export includes the existing batch name without the retired year", async () => {
   const student = {
     id: "student-1",
     name: "Student One",
@@ -66,6 +85,7 @@ test("student export downloads seven aligned columns without the retired year", 
     roll_no: "001",
     program: "B.Tech",
     semester: 3,
+    batch_name: "B.Tech 2024-28",
     third_semester_year: 2025,
   };
   global.fetch = jest.fn(async (url) => ({
@@ -105,9 +125,9 @@ test("student export downloads seven aligned columns without the retired year", 
     expect(csv).not.toContain("third_semester_year");
     expect(csv).not.toContain("2025");
     expect(csv.replace(/^\uFEFF/, "").split("\r\n")[0]).toBe(
-      '"name","email","department","institution","roll_no","program","semester"',
+      '"name","email","department","institution","roll_no","program","semester","batch_name"',
     );
-    expect(csv).toContain('"001","B.Tech","3"');
+    expect(csv).toContain('"001","B.Tech","3","B.Tech 2024-28"');
   } finally {
     URL.createObjectURL = previousCreate;
     URL.revokeObjectURL = previousRevoke;

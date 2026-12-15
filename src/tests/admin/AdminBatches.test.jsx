@@ -91,6 +91,9 @@ test("upgrades stay disabled until parity is saved and require confirmation", as
   fireEvent.change(screen.getByRole("combobox", { name: "Active semesters" }), {
     target: { value: "even" },
   });
+  fireEvent.change(screen.getByLabelText("Semester start month (required)"), {
+    target: { value: "2026-12" },
+  });
   fireEvent.click(screen.getByRole("button", { name: "Save cycle" }));
   await waitFor(() => expect(upgrade).toBeEnabled());
   fireEvent.click(upgrade);
@@ -102,14 +105,21 @@ test("upgrades stay disabled until parity is saved and require confirmation", as
   );
   fireEvent.click(screen.getByRole("button", { name: "Archive and upgrade" }));
   await screen.findByText("12 students upgraded; 0 marked passed.");
-  expect(screen.getByRole("status")).toHaveClass(
-    "toast-alert",
-    "toast-success",
-  );
+  expect(
+    screen
+      .getByText("12 students upgraded; 0 marked passed.")
+      .closest('[role="status"]'),
+  ).toHaveClass("toast-alert", "toast-success");
   const [, options] = global.fetch.mock.calls.find(([url]) =>
     url.endsWith("upgrade"),
   );
   expect(JSON.parse(options.body)).toEqual({ batchId: null, revision: 1 });
+  expect(
+    screen.getByRole("dialog", { name: "Change academic cycle" }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByLabelText("Semester start month (required)"),
+  ).toBeInTheDocument();
 });
 
 test("failed progression requests show an error and can be retried", async () => {
@@ -128,6 +138,237 @@ test("failed progression requests show an error and can be retried", async () =>
   expect(
     await screen.findByRole("button", { name: "Upgrade students" }),
   ).toBeDisabled();
+});
+
+test("a new cycle can defer its month and resume after the upgrade prompt is cancelled", async () => {
+  let state = {
+    ...initial,
+    settings: {
+      parity: "even",
+      revision: 1,
+      academic_year: 2026,
+      start_month: "2027-01",
+    },
+  };
+  global.fetch = jest.fn(async (url, options) => {
+    if (options.method === "PATCH") {
+      const body = JSON.parse(options.body);
+      state = {
+        ...state,
+        settings: {
+          ...body,
+          revision: 2,
+          start_month: body.start_month || null,
+          requires_upgrade: !body.start_month,
+        },
+        batches: state.batches.map((batch) => ({
+          ...batch,
+          eligible_students: body.start_month ? 0 : 12,
+        })),
+      };
+      return { ok: true, json: async () => state.settings };
+    }
+    if (url.endsWith("upgrade")) {
+      state = {
+        ...state,
+        settings: { ...state.settings, requires_upgrade: false },
+        batches: state.batches.map((batch) => ({
+          ...batch,
+          eligible_students: 0,
+        })),
+      };
+      return { ok: true, json: async () => ({ upgraded: 12, passed: 0 }) };
+    }
+    return { ok: true, json: async () => state };
+  });
+  render(<AdminBatches dashboard />);
+  fireEvent.click(await screen.findByRole("button", { name: "Change cycle" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Active semesters" }), {
+    target: { value: "odd" },
+  });
+  expect(screen.getByLabelText("Semester start month (optional)")).toHaveValue(
+    "",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save cycle" }));
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Upgrade students" }),
+    ).toBeEnabled(),
+  );
+  const cycleRequest = global.fetch.mock.calls.find(
+    ([, options]) => options.method === "PATCH",
+  );
+  expect(JSON.parse(cycleRequest[1].body)).not.toHaveProperty("start_month");
+  fireEvent.click(screen.getByRole("button", { name: "Upgrade students" }));
+  fireEvent.click(screen.getByRole("button", { name: "Archive and upgrade" }));
+  await screen.findByRole("button", { name: "Save start month" });
+  expect(
+    screen.getByRole("button", { name: "Save start month" }),
+  ).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
+  expect(screen.getByText(/Attendance is paused until/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Set start month" }));
+  fireEvent.change(screen.getByLabelText("Semester start month (required)"), {
+    target: { value: "2027-07" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save start month" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+  expect(
+    screen.queryByText(/Attendance is paused until/),
+  ).not.toBeInTheDocument();
+  const lastPatch = global.fetch.mock.calls
+    .filter(([, options]) => options.method === "PATCH")
+    .pop();
+  expect(JSON.parse(lastPatch[1].body)).toEqual({
+    parity: "odd",
+    academic_year: 2026,
+    revision: 2,
+    start_month: "2027-07",
+  });
+});
+
+test("start month can be changed without upgrading students", async () => {
+  let state = {
+    ...initial,
+    settings: {
+      parity: "odd",
+      revision: 2,
+      academic_year: 2027,
+      start_month: "2027-07",
+      requires_upgrade: false,
+    },
+  };
+  global.fetch = jest.fn(async (_url, options) => {
+    if (options.method === "PATCH") {
+      state = {
+        ...state,
+        settings: { ...state.settings, ...JSON.parse(options.body) },
+      };
+      return { ok: true, json: async () => state.settings };
+    }
+    return { ok: true, json: async () => state };
+  });
+  render(<AdminBatches dashboard />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Edit start month" }),
+  );
+  expect(
+    screen.getByRole("button", { name: "Upgrade students" }),
+  ).toBeDisabled();
+  expect(screen.getByLabelText("Academic starting year")).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Semester start month (required)"), {
+    target: { value: "2027-08" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save start month" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+  expect(screen.getByText(/Attendance starts 2027-08/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Change cycle" }));
+  expect(screen.getByLabelText("Semester start month (required)")).toHaveValue(
+    "2027-08",
+  );
+  expect(global.fetch.mock.calls.some(([url]) => url.endsWith("upgrade"))).toBe(
+    false,
+  );
+});
+
+test("an incoming month is editable before upgrading and remains paused", async () => {
+  let state = {
+    ...initial,
+    settings: {
+      parity: "even",
+      revision: 1,
+      academic_year: 2026,
+      start_month: "2027-01",
+      requires_upgrade: false,
+    },
+  };
+  global.fetch = jest.fn(async (_url, options) => {
+    if (options.method === "PATCH") {
+      state = {
+        ...state,
+        settings: {
+          ...JSON.parse(options.body),
+          revision: 2,
+          requires_upgrade: true,
+        },
+        batches: state.batches.map((batch) => ({
+          ...batch,
+          eligible_students: 12,
+        })),
+      };
+      return { ok: true, json: async () => state.settings };
+    }
+    return { ok: true, json: async () => state };
+  });
+  render(<AdminBatches dashboard />);
+  fireEvent.click(await screen.findByRole("button", { name: "Change cycle" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Active semesters" }), {
+    target: { value: "odd" },
+  });
+  fireEvent.change(screen.getByLabelText("Semester start month (optional)"), {
+    target: { value: "2027-07" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save cycle" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+  expect(
+    screen.getByText(/Attendance is paused until students are upgraded/),
+  ).toBeInTheDocument();
+  const firstPatch = global.fetch.mock.calls.find(
+    ([, options]) => options.method === "PATCH",
+  );
+  expect(JSON.parse(firstPatch[1].body)).toMatchObject({
+    parity: "odd",
+    start_month: "2027-07",
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Edit start month" }));
+  fireEvent.change(screen.getByLabelText("Semester start month (required)"), {
+    target: { value: "2027-08" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save start month" }));
+  await screen.findByText(
+    "Semester start month saved. Upgrade students to enable attendance.",
+  );
+  expect(screen.getByText(/Attendance starts 2027-08/)).toBeInTheDocument();
+  expect(global.fetch.mock.calls.some(([url]) => url.endsWith("upgrade"))).toBe(
+    false,
+  );
+});
+
+test("an unsuccessful upgrade does not open the start-month modal", async () => {
+  const state = {
+    ...initial,
+    settings: {
+      parity: "odd",
+      revision: 2,
+      academic_year: 2027,
+      start_month: null,
+    },
+    batches: initial.batches.map((batch) => ({
+      ...batch,
+      eligible_students: 12,
+    })),
+  };
+  global.fetch = jest.fn(async (url, options) =>
+    options.method === "POST"
+      ? { ok: false, json: async () => ({ error: "Upgrade failed" }) }
+      : { ok: true, json: async () => state },
+  );
+  render(<AdminBatches dashboard />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Upgrade students" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Archive and upgrade" }));
+  await screen.findByText("Upgrade failed");
+  expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Save start month" }),
+  ).not.toBeInTheDocument();
 });
 
 test("batches are automatically managed and corrections use an edit dialog", async () => {
@@ -254,7 +495,14 @@ test("batch creation previews the shared student template and keeps errors in th
                     { program: "B.Tech", semesters: [1, 2, 3, 4, 5, 6, 7, 8] },
                   ],
                 }
-              : initial,
+              : {
+                  ...initial,
+                  settings: {
+                    ...initial.settings,
+                    parity: "even",
+                    start_month: "2027-01",
+                  },
+                },
         },
   );
   render(<AdminBatches />);
